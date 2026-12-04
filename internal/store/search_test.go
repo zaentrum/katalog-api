@@ -57,6 +57,21 @@ var searchFixture = []title{
 	{id: "money-heist", typ: "series", title: "Money Heist", year: 2017, rating: 8.2, plot: "Eight thieves take hostages."},
 	{id: "fisherman", typ: "movie", title: "Fisherman's Friends", year: 2019, rating: 6.6,
 		plot: "Ten fishermen from a harbour town sing."},
+	// A title a viewer misspells as they type it ("transilvarium"), another
+	// that its first letters begin, one they almost begin, and plots that
+	// hold a word the misspelling begins.
+	{id: "hotel-transylvarium", typ: "movie", title: "Hotel Transylvarium", year: 2012, rating: 7.1,
+		plot: "A count runs a resort for monsters, far from the humans."},
+	{id: "hotel-transylvarium-2", typ: "movie", title: "Hotel Transylvarium 2", year: 2015, rating: 6.6,
+		plot: "The count wonders whether his grandson is a vampire."},
+	{id: "night-transfer", typ: "movie", title: "The Night Transfer", year: 2016, rating: 7.0,
+		plot: "Two couriers move a stolen painting across the border."},
+	{id: "tranquil", typ: "movie", title: "Tranquil Waters", year: 2013, rating: 6.9,
+		plot: "A lighthouse keeper waits out a storm."},
+	{id: "moving-day", typ: "movie", title: "Moving Day", year: 2015, rating: 8.1,
+		plot: "A girl's family steers her through the transition to a new city."},
+	{id: "silent-stars", typ: "movie", title: "Silent Stars", year: 1952, rating: 8.3,
+		plot: "A film star makes the transition to talking pictures."},
 }
 
 // searchPeople are the fixture's people and the titles they are credited on.
@@ -69,6 +84,12 @@ var searchPeople = []struct {
 	{"Zoë Kravitz", []string{"the-heat"}},
 	{"Al Pacino", []string{"heat"}},
 	{"Pacino Example", []string{"up"}},
+	// Names a misspelt title's first letters begin, and a name close to
+	// another, credited more.
+	{"Anna Tran", []string{"moving-day"}},
+	{"Tom Tran", []string{"night-transfer"}},
+	{"Mia Kranz", []string{"tranquil"}},
+	{"Leo Kranc", []string{"up", "heat", "harbour"}},
 }
 
 // searchFixtureCatalog is the fixture on a catalog with 049 (and 030, 032, 036, 046,
@@ -258,6 +279,15 @@ func TestGoldenPeopleSearches(t *testing.T) {
 		{"pacino", "Pacino Example:prefix Al Pacino:words"},
 		{"cranstn", "Bryan Cranston:similar"},
 		{"widow", ""},
+		// A name the query has gone past is none of its typos: the "Tran"
+		// people while a viewer types "transylvarium".
+		{"tran", "Tom Tran:words Anna Tran:words"},
+		{"trans", ""},
+		{"transi", ""},
+		{"transy", ""},
+		// A name close to the query comes after the names that match it,
+		// however many more titles credit it.
+		{"kranz", "Mia Kranz:words Leo Kranc:similar"},
 	} {
 		people, err := st.SearchPeopleRanked(context.Background(), c.q, 5)
 		if err != nil {

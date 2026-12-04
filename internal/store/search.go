@@ -34,6 +34,10 @@ import (
 //	plot         every word of the query begins a word of its plot: only when no
 //	             title matched by the tiers above it, typos aside
 //
+// A typo (typoWords): every word of the query begins a word of the title or
+// is close to a word of it that is as long or longer ("nevrland" to
+// "Neverland"; "transi" to no "Tran", a word the query has gone past).
+//
 // Within a tier a title is ranked by how close its title is to the query
 // (trigram similarity; a typo by the word similarity it was found by, a plot
 // by none), then by its rating, then by its title. A query shorter than
@@ -62,7 +66,9 @@ const minWordsQuery = 3
 const minTypoWord = 4
 
 // typoSimilarity is how close a word must be to a word of the title to be
-// its typo (pg_trgm's strict word similarity, its default threshold).
+// its typo (pg_trgm's trigram similarity). It is the default threshold of
+// pg_trgm's strict word similarity, by which the trigram index finds the
+// titles that hold such a word.
 const typoSimilarity = 0.5
 
 // SearchOpts is a search: the query, the types of title it looks at (the
@@ -353,26 +359,26 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 			(SELECT id FROM starts ORDER BY type = 'episode', len, id LIMIT $5)
 			UNION (SELECT id FROM words ORDER BY type = 'episode', len, id LIMIT $5)
 			UNION (SELECT id FROM other ORDER BY type = 'episode', len, id LIMIT $5)),
-		typos AS (`)
+		near AS MATERIALIZED (`)
 	if q.longest != "" && !q.short() {
-		// Found by its longest word through the trigram index; every word of
-		// the query begins a word of the title or is close to one of them.
-		sql.WriteString(`SELECT i.id, i.type ` + from + `
+		// The titles a typo may be of, found by the query's longest word
+		// through the trigram index, each with its text.
+		sql.WriteString(`SELECT i.id, i.type, com_nalet_katalog_search_text(i.title) AS t ` + from + `
 			WHERE (SELECT n FROM found) < $6
 			  AND $8 <<% com_nalet_katalog_search_text(i.title)
-			  AND i.type = ANY ($4::text[])` + capped + `
-			  AND NOT EXISTS (SELECT 1 FROM unnest($7::text[]) AS w(word)
-			      WHERE NOT ((' ' || com_nalet_katalog_search_text(i.title)) LIKE '% ' || w.word || '%'
-			                 OR (char_length(w.word) >= ` + fmt.Sprint(minTypoWord) + `
-			                     AND strict_word_similarity(w.word, com_nalet_katalog_search_text(i.title)) >= ` +
-			fmt.Sprint(typoSimilarity) + `)))
-			  AND i.id NOT IN (SELECT id FROM words) AND i.id NOT IN (SELECT id FROM other)
-			ORDER BY i.type = 'episode', strict_word_similarity($1, com_nalet_katalog_search_text(i.title)) DESC, i.id
-			LIMIT $5`)
+			  AND i.type = ANY ($4::text[])` + capped)
 	} else {
-		sql.WriteString(`SELECT NULL::varchar AS id, NULL::varchar AS type WHERE false`)
+		sql.WriteString(`SELECT NULL::varchar AS id, NULL::varchar AS type, NULL::text AS t WHERE false`)
 	}
+	// The typos: every word of the query begins a word of the title or is
+	// close to one of them (typoWords).
 	sql.WriteString(`),
+		typos AS (
+			SELECT id, type FROM near
+			WHERE ` + typoWords("t", "$7::text[]") + `
+			  AND id NOT IN (SELECT id FROM words) AND id NOT IN (SELECT id FROM other)
+			ORDER BY type = 'episode', strict_word_similarity($1, t) DESC, id
+			LIMIT $5),
 		plot AS (`)
 	if !q.short() {
 		sql.WriteString(`SELECT i.id ` + from + `
@@ -428,6 +434,21 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 // candidates is how many titles of each kind a search ranks for a page of
 // limit: a few times the page.
 func candidates(limit int) int { return max(3*limit, 60) }
+
+// typoWords is the SQL that says a title, or a name, is a typo of the query:
+// t is its text (normalized: its words apart by one space), words the
+// query's words (a text[]). Every word of the query begins a word of t, or,
+// of minTypoWord characters or more, is close to a word of t that is as long
+// or longer (trigram similarity of typoSimilarity or more: "nevrland" to
+// "neverland"; "transi" to no "tran", a word the query has gone past).
+func typoWords(t, words string) string {
+	return fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM unnest(%[2]s) AS w(word)
+			      WHERE NOT EXISTS (SELECT 1 FROM unnest(string_to_array(%[1]s, ' ')) AS tw(word)
+			          WHERE tw.word LIKE w.word || '%%'
+			             OR (char_length(w.word) >= %[3]d AND char_length(tw.word) >= char_length(w.word)
+			                 AND similarity(w.word, tw.word) >= %[4]v)))`,
+		t, words, minTypoWord, typoSimilarity)
+}
 
 // searchPage reads the page a search ranked: the query withCTEs ends with the
 // CTEs ranked (id, match, ord: the page, in its order, of at least one title
@@ -548,12 +569,14 @@ const (
 // begins with it (prefix), every word of the query begins a word of it
 // (words), of one of the other names the person is known by (alternative,
 // 030's alsoknownas), and a name close to the query (similar, while those
-// fill no page). Within a tier the people credited on more titles come
-// first, then the closer names, then by name; a person credited on none is
-// not found. A query shorter than three characters reads the beginning of
-// names alone. A capped viewer's credits count the titles the cap allows,
-// and a person credited on none of them is not found (WithMaxAge). Until 049
-// is in place the people are found as GET /people finds them (SearchPeople).
+// fill no page: every word of the query begins a word of the name or is a
+// typo of a whole word of it, typoWords). Within a tier the people credited
+// on more titles come first, then the closer names, then by name; a person
+// credited on none is not found. A query shorter than three characters reads
+// the beginning of names alone. A capped viewer's credits count the titles
+// the cap allows, and a person credited on none of them is not found
+// (WithMaxAge). Until 049 is in place the people are found as GET /people
+// finds them (SearchPeople).
 func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int) ([]Person, error) {
 	if s == nil || s.Pool == nil {
 		return nil, ErrNoPool
@@ -619,23 +642,23 @@ func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int)
 	} else {
 		sql.WriteString(`SELECT NULL::varchar AS id WHERE false`)
 	}
+	// The typos of a name, found by the query's longest word through the
+	// trigram index, each with its text (typoWords).
 	sql.WriteString(`),
-		typos AS (`)
+		near AS MATERIALIZED (`)
 	if q.longest != "" && !q.short() {
-		sql.WriteString(`SELECT p.id FROM com_nalet_katalog_people p
+		sql.WriteString(`SELECT p.id, com_nalet_katalog_search_text(p.name) AS t FROM com_nalet_katalog_people p
 			WHERE (SELECT count(*) FROM (SELECT id FROM starts UNION SELECT id FROM words UNION SELECT id FROM aka) f) < $5
-			  AND $7 <<% com_nalet_katalog_search_text(p.name)
-			  AND NOT EXISTS (SELECT 1 FROM unnest($6::text[]) AS w(word)
-			      WHERE NOT ((' ' || com_nalet_katalog_search_text(p.name)) LIKE '% ' || w.word || '%'
-			                 OR (char_length(w.word) >= ` + fmt.Sprint(minTypoWord) + `
-			                     AND strict_word_similarity(w.word, com_nalet_katalog_search_text(p.name)) >= ` +
-			fmt.Sprint(typoSimilarity) + `)))
-			  AND p.id NOT IN (SELECT id FROM starts) AND p.id NOT IN (SELECT id FROM words) AND p.id NOT IN (SELECT id FROM aka)
-			ORDER BY strict_word_similarity($1, com_nalet_katalog_search_text(p.name)) DESC, p.id LIMIT $4`)
+			  AND $7 <<% com_nalet_katalog_search_text(p.name)`)
 	} else {
-		sql.WriteString(`SELECT NULL::varchar AS id WHERE false`)
+		sql.WriteString(`SELECT NULL::varchar AS id, NULL::text AS t WHERE false`)
 	}
 	sql.WriteString(`),
+		typos AS (
+			SELECT id FROM near
+			WHERE ` + typoWords("t", "$6::text[]") + `
+			  AND id NOT IN (SELECT id FROM starts) AND id NOT IN (SELECT id FROM words) AND id NOT IN (SELECT id FROM aka)
+			ORDER BY strict_word_similarity($1, t) DESC, id LIMIT $4),
 		cand AS (
 			SELECT id, 0 AS via FROM starts UNION SELECT id, 0 FROM words
 			UNION SELECT id, 1 FROM aka UNION SELECT id, 2 FROM typos),
