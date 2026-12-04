@@ -44,12 +44,12 @@ and "spiderman" "Spider-Man".
 | 3 | `words` | holds every word of it, each the beginning of a word, in any order ("widow" → "Black Widow") |
 | 4 | `alternative` | ... a series' other name: the one the library files it under (046's `scantitle`) |
 | 5 | as its title | an episode whose title matches as in 1–3, after every film and series; it names its `series` |
-| 6 | `similar` | is close to it, a typo ("nevrland" → "Finding Neverland"): every word of the query begins a word of the title or is close to one (pg_trgm's strict word similarity, 0.5; words of four characters and more); only while tiers 1–5 fill no page; films and series before episodes |
-| 7 | `plot` | its plot holds every word: only when no title matched in tiers 1–5 |
+| 6 | `similar` | is close to it, a typo ("transilvarium" → "Hotel Transylvarium"): every word of the query begins a word of the title or is close to one as long or longer (pg_trgm's trigram similarity, 0.5; words of four characters and more; "transi" is no typo of "Tran", a word it has gone past); while no title matched in tiers 1–5, the last word, still being typed, may be close to the beginning of a word instead (five characters and more, the first four as typed; pg_trgm's word similarity 0.6, or a trigram similarity of 0.5 with as many letters of the word: "transi", "transilva" → "Hotel Transylvarium"); only while tiers 1–5 fill no page; films and series before episodes |
+| 7 | `plot` | its plot holds every word, each the beginning of a word, or the word itself while a title matched in tier 6 ("transi" is not "transition"): only when no title matched in tiers 1–5 |
 
 Within a tier: how close the title is to the query (trigram similarity; a
-typo by the word similarity it was found by), then the rating, then the
-title. A query shorter than three characters reads the beginnings of titles
+typo by how much of the query its title holds, word similarity), then the
+rating, then the title. A query shorter than three characters reads the beginnings of titles
 alone (tiers 1–2); a query is read up to its 200th character. A search ranks at most a few times the limit of each kind
 of candidate (the shortest titles first), so a query that matches thousands
 of titles ranks only the best of them.
@@ -58,8 +58,9 @@ An episode names its series, `{"id", "title", "matched"}`: `matched` says
 the series matched the query by its own title in the same search, so a client
 can show the two as one card. People are ranked by the same tiers of their
 name (`alternative`: another name they are known by, 030's `alsoknownas`; no
-plot), within a tier by the titles that credit them, then how close the name
-is, then the name; a person credited on no title is not found.
+plot; a typo of a whole word only, never of a word's beginning), within a
+tier by the titles that credit them, then how close the name is, then the
+name; a person credited on no title is not found.
 
 `GET /api/v1/movies?q=`, `/series?q=` and `/episodes?q=` without a filter or
 an order of their own are ranked the same way within their type (the clients
@@ -75,7 +76,9 @@ again every 15 seconds until it is.
 Measured on a generated catalog of 78,000 items and 16,000 people
 (PostgreSQL 17 on one core of a development machine, from the query to the page): a search of
 films and series answers in 1–3 ms, a one- to three-letter one in 4–13 ms,
-the same with episodes in up to 25 ms; the people in 1–12 ms.
+the same with episodes in up to 25 ms; the people in 1–12 ms. A half-typed
+word with a typo (tier 6's last word) answers in 2–9 ms, with episodes in up
+to 25 ms.
 
 ## Credits and people
 

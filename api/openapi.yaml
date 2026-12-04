@@ -45,19 +45,25 @@ paths:
         alternative (... of a series' other name, the one the library files
         it under);
         then the episodes whose titles match so, after every film and series;
-        similar (the title is close to the query, a typo: only while the
-        tiers above fill no page; films and series before episodes);
-        plot (every word of the query begins a word of the plot: only when no
-        title matched by the tiers above it, typos aside).
+        similar (the title is close to the query, a typo: every word of the
+        query begins a word of the title or is close to one as long or
+        longer; while no title matched by the tiers above, the last word, still
+        being typed, may be close to the beginning of a word instead, so
+        "transi" finds "Hotel Transylvarium"; only while the tiers above fill
+        no page; films and series before episodes);
+        plot (every word of the query begins a word of the plot, or is one
+        while a title matched as a typo: only when no title matched by the
+        tiers above it).
         Within a tier a title is ranked by how close its title is to the
-        query (trigram similarity), then by its rating, then by its title. A
-        query shorter than three characters reads the beginnings of titles
-        and names alone. A person is ranked by the same tiers of their name
-        (alternative: another name they are known by; no plot), and within a
-        tier by the titles that credit them, then how close the name is, then
-        the name; a person credited on no title is not found. A capped viewer
-        is served what the cap allows: a person's credits count the titles it
-        allows. Until katalog-manager's migration 049 is in place (it builds
+        query (trigram similarity; a typo by how much of the query the title
+        holds), then by its rating, then by its title. A query shorter than
+        three characters reads the beginnings of titles and names alone. A
+        person is ranked by the same tiers of their name (alternative: another
+        name they are known by; no plot; a typo of a whole word only), and
+        within a tier by the titles that credit them, then how close the name
+        is, then the name; a person credited on no title is not found. A
+        capped viewer is served what the cap allows: a person's credits count
+        the titles it allows. Until katalog-manager's migration 049 is in place (it builds
         the indexes in the background after it starts), titles match as the
         list endpoints matched them before it (a match of words each, by the
         catalog's search vector or else the title) and people as GET /people
