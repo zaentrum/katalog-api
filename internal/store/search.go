@@ -32,7 +32,9 @@ import (
 //	similar      its title is close to the query, a typo (pg_trgm): only while the
 //	             tiers above fill no page; films and series first
 //	plot         every word of the query begins a word of its plot: only when no
-//	             title matched by the tiers above it, typos aside
+//	             title matched by the tiers above it; while a title matched as
+//	             a typo, every word of the query is a word of the plot
+//	             ("transi" begins "transition" in many a plot)
 //
 // A typo (typoWords): every word of the query begins a word of the title or
 // is close to a word of it that is as long or longer ("nevrland" to
@@ -203,6 +205,7 @@ func (s *Store) searchReady(ctx context.Context) (ready, other, aka bool, err er
 type searchQuery struct {
 	text, joined string   // com_nalet_katalog_search_text and _joined of the query
 	tsquery      string   // every word of either begins a word: (a:* & b:*) | (ab:*)
+	whole        string   // every word of either is a word: (a & b) | (ab)
 	words        []string // the words of text
 	longest      string   // its longest word of minTypoWord characters or more, a typo's; "" when none
 	// stem is a tsquery of the first typingStem characters of the last word,
@@ -225,34 +228,45 @@ const maxQuery = 200
 
 // normalize reads q, its first maxQuery characters, as 049's functions do. Its
 // tsquery holds the words as to_tsvector('simple') splits the normalized
-// text, the way the indexes hold a title's, each a prefix; empty when q has
-// no word.
+// text, the way the indexes hold a title's, each a prefix (whole each whole);
+// empty when q has no word.
 func (s *Store) normalize(ctx context.Context, q string) (searchQuery, error) {
 	var (
 		out    searchQuery
-		qt, qj *string
+		lt, lj []string // the words of text and joined, each quoted as a tsquery's
 	)
 	if utf8.RuneCountInString(q) > maxQuery {
 		q = string([]rune(q)[:maxQuery])
 	}
 	err := s.Pool.QueryRow(ctx, `
 		SELECT t, j,
-		       (SELECT string_agg(quote_literal(l) || ':*', ' & ')
+		       (SELECT array_agg(quote_literal(l))
 		        FROM unnest(tsvector_to_array(to_tsvector('pg_catalog.simple'::regconfig, t))) AS l),
-		       (SELECT string_agg(quote_literal(l) || ':*', ' & ')
+		       (SELECT array_agg(quote_literal(l))
 		        FROM unnest(tsvector_to_array(to_tsvector('pg_catalog.simple'::regconfig, j))) AS l)
 		FROM (SELECT com_nalet_katalog_search_text($1) AS t, com_nalet_katalog_search_joined($1) AS j) x`, q).
-		Scan(&out.text, &out.joined, &qt, &qj)
+		Scan(&out.text, &out.joined, &lt, &lj)
 	if err != nil {
 		return searchQuery{}, fmt.Errorf("normalize the query: %w", err)
 	}
-	switch {
-	case qt == nil || qj == nil:
-	case *qt == *qj:
-		out.tsquery = *qt
-	default:
-		out.tsquery = "(" + *qt + ") | (" + *qj + ")"
+	every := func(words []string, prefix string) string {
+		quoted := make([]string, len(words))
+		for i, w := range words {
+			quoted[i] = w + prefix
+		}
+		return strings.Join(quoted, " & ")
 	}
+	either := func(prefix string) string {
+		qt, qj := every(lt, prefix), every(lj, prefix)
+		switch {
+		case qt == "" || qj == "":
+			return ""
+		case qt == qj:
+			return qt
+		}
+		return "(" + qt + ") | (" + qj + ")"
+	}
+	out.tsquery, out.whole = either(":*"), either("")
 	out.words = strings.Fields(out.text)
 	if n := len(out.words); n > 0 && utf8.RuneCountInString(out.words[n-1]) >= minTypingWord {
 		// The normalized text holds no quote and no backslash; they are
@@ -331,7 +345,7 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 		return SearchResult{Items: []Item{}}, nil
 	}
 
-	args := []any{q.text, q.joined, q.tsquery, types, candidates(limit), limit, q.words, q.longest, q.begins, q.stem}
+	args := []any{q.text, q.joined, q.tsquery, types, candidates(limit), limit, q.words, q.longest, q.begins, q.stem, q.whole}
 	add := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
@@ -362,7 +376,7 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 	// leave out too (a short query reads no word): it is never read.
 	sql.WriteString(`WITH
 		params AS (SELECT $1::text, $2::text, $3::tsquery, $4::text[], $5::int, $6::int, $7::text[], $8::text, $9::text,
-			$10::tsquery),
+			$10::tsquery, $11::tsquery),
 		words AS MATERIALIZED (
 			SELECT i.id, i.type, char_length(i.title) AS len ` + from + `
 			WHERE i.type = ANY ($4::text[]) AND `)
@@ -423,9 +437,12 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 			LIMIT $5),
 		plot AS (`)
 	if !q.short() {
+		// Every word of the query begins a word of the plot, or, while a
+		// title matched as a typo, is one.
 		sql.WriteString(`SELECT i.id ` + from + `
 			WHERE (SELECT n FROM found) = 0
-			  AND com_nalet_katalog_search_plot(i.description) @@ $3::tsquery
+			  AND com_nalet_katalog_search_plot(i.description) @@
+			      CASE WHEN EXISTS (SELECT 1 FROM typos) THEN $11::tsquery ELSE $3::tsquery END
 			  AND i.type = ANY ($4::text[])` + capped + `
 			  AND i.id NOT IN (SELECT id FROM typos)
 			ORDER BY i.type = 'episode', i.rating DESC NULLS LAST, i.id

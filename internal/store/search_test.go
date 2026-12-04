@@ -186,15 +186,16 @@ func TestGoldenSearches(t *testing.T) {
 		{why: "a title close to the query, its plot holding it too: once, as a typo, then the plots", q: "fishermen",
 			types: films, want: "fisherman:similar harbour:plot"},
 		// A viewer types "Transylvarium" letter by letter and misspells it with
-		// an i: the titles close to what is typed so far.
+		// an i: the titles close to what is typed so far, never the plots that
+		// hold a word it begins ("transition").
 		{why: "a half-typed word, its last letter a typo: the titles its other letters begin", q: "transi", types: films,
 			want:   "hotel-transylvarium:similar night-transfer:similar hotel-transylvarium-2:similar",
-			absent: "tranquil"},
+			absent: "tranquil moving-day silent-stars"},
 		{why: "... typed on, the typo a letter back", q: "transil", types: films,
 			want:   "hotel-transylvarium:similar night-transfer:similar hotel-transylvarium-2:similar",
-			absent: "tranquil"},
+			absent: "tranquil moving-day silent-stars"},
 		{why: "... further on, the typo inside the word", q: "transilva", types: films,
-			want: "hotel-transylvarium:similar hotel-transylvarium-2:similar", absent: "night-transfer tranquil"},
+			want: "hotel-transylvarium:similar hotel-transylvarium-2:similar", absent: "night-transfer tranquil moving-day silent-stars"},
 		{why: "... the whole word misspelt", q: "transilvarium", types: films,
 			want: "hotel-transylvarium:similar hotel-transylvarium-2:similar", absent: "night-transfer tranquil"},
 		{why: "a half-typed word as the title has it: no typo of another", q: "transy", types: films,
@@ -203,6 +204,8 @@ func TestGoldenSearches(t *testing.T) {
 			want: "hotel-transylvarium:similar hotel-transylvarium-2:similar", absent: "night-transfer"},
 		{why: "only the last word is still being typed", q: "transi hotel", types: films,
 			want: "", absent: "hotel-transylvarium hotel-transylvarium-2 night-transfer"},
+		{why: "a word plots hold and no title is close to: the plots that hold a word it begins", q: "transition",
+			types: films, want: "silent-stars:plot moving-day:plot"},
 		{why: "an episode's title: the episode", q: "ozymandias", want: "bb-ozymandias:exact"},
 		{why: "an episode after the films and series", q: "widow", want: "widows-bay:prefix black-widow:words wb-pilot:words"},
 		{why: "nothing", q: "zzyzx", types: films, want: ""},
