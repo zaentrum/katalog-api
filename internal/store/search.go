@@ -36,12 +36,16 @@ import (
 //
 // A typo (typoWords): every word of the query begins a word of the title or
 // is close to a word of it that is as long or longer ("nevrland" to
-// "Neverland"; "transi" to no "Tran", a word the query has gone past).
+// "Neverland"; "transi" to no "Tran", a word the query has gone past). The
+// query's last word is often still being typed: while no title matched by the
+// tiers above, it may also be close to the beginning of a word of the title
+// ("transi" to "Transylvarium", but for its last letter).
 //
 // Within a tier a title is ranked by how close its title is to the query
-// (trigram similarity; a typo by the word similarity it was found by, a plot
-// by none), then by its rating, then by its title. A query shorter than
-// three characters reads the beginning of titles alone (exact and prefix).
+// (trigram similarity; a typo by how much of the query its title holds, word
+// similarity; a plot by none), then by its rating, then by its title. A query
+// shorter than three characters reads the beginning of titles alone (exact
+// and prefix).
 //
 // Until 049 is in place (katalog-manager builds it in the background after
 // it starts, and on a catalog it has not reached yet) a search matches as
@@ -70,6 +74,22 @@ const minTypoWord = 4
 // pg_trgm's strict word similarity, by which the trigram index finds the
 // titles that hold such a word.
 const typoSimilarity = 0.5
+
+// A typo of the beginning of a word: the query's last word, still being
+// typed, has minTypingWord characters or more, the word of the title begins
+// with its first typingStem characters and is no shorter, and the two are
+// close from their beginnings: pg_trgm's word similarity of typingSimilarity
+// or more (its default threshold; a typo in the last letters typed: "transi",
+// "transil" for "transylvarium"), or a trigram similarity of typoSimilarity or
+// more with as many letters of the title's word (a typo further back, in a
+// word of eight letters or more: "transilva"). A typo in the first four
+// letters is found once the word is whole; a four-letter word would find
+// every word that its first three letters begin.
+const (
+	minTypingWord    = 5
+	typingStem       = 4
+	typingSimilarity = 0.6
+)
 
 // SearchOpts is a search: the query, the types of title it looks at (the
 // ones of SearchTypes; all of them when none is named) and how many titles it
@@ -185,6 +205,10 @@ type searchQuery struct {
 	tsquery      string   // every word of either begins a word: (a:* & b:*) | (ab:*)
 	words        []string // the words of text
 	longest      string   // its longest word of minTypoWord characters or more, a typo's; "" when none
+	// stem is a tsquery of the first typingStem characters of the last word,
+	// as the beginning of a word: what a typo of a word's beginning is found
+	// by; nil when the last word is shorter than minTypingWord.
+	stem *string
 	// begins is a regular expression of a text that begins with the query
 	// word by word: each word of the query begins the word of the text in its
 	// place ("widow b" begins "widows bay").
@@ -230,6 +254,13 @@ func (s *Store) normalize(ctx context.Context, q string) (searchQuery, error) {
 		out.tsquery = "(" + *qt + ") | (" + *qj + ")"
 	}
 	out.words = strings.Fields(out.text)
+	if n := len(out.words); n > 0 && utf8.RuneCountInString(out.words[n-1]) >= minTypingWord {
+		// The normalized text holds no quote and no backslash; they are
+		// escaped all the same.
+		stem := strings.NewReplacer(`\`, `\\`, `'`, `''`).Replace(string([]rune(out.words[n-1])[:typingStem]))
+		stem = "'" + stem + "':*"
+		out.stem = &stem
+	}
 	quoted := make([]string, len(out.words))
 	for i, w := range out.words {
 		quoted[i] = regexp.QuoteMeta(w)
@@ -300,7 +331,7 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 		return SearchResult{Items: []Item{}}, nil
 	}
 
-	args := []any{q.text, q.joined, q.tsquery, types, candidates(limit), limit, q.words, q.longest, q.begins}
+	args := []any{q.text, q.joined, q.tsquery, types, candidates(limit), limit, q.words, q.longest, q.begins, q.stem}
 	add := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
@@ -330,7 +361,8 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 	// params names each parameter with its type, those the query's tiers
 	// leave out too (a short query reads no word): it is never read.
 	sql.WriteString(`WITH
-		params AS (SELECT $1::text, $2::text, $3::tsquery, $4::text[], $5::int, $6::int, $7::text[], $8::text, $9::text),
+		params AS (SELECT $1::text, $2::text, $3::tsquery, $4::text[], $5::int, $6::int, $7::text[], $8::text, $9::text,
+			$10::tsquery),
 		words AS MATERIALIZED (
 			SELECT i.id, i.type, char_length(i.title) AS len ` + from + `
 			WHERE i.type = ANY ($4::text[]) AND `)
@@ -361,12 +393,22 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 			UNION (SELECT id FROM other ORDER BY type = 'episode', len, id LIMIT $5)),
 		near AS MATERIALIZED (`)
 	if q.longest != "" && !q.short() {
-		// The titles a typo may be of, found by the query's longest word
-		// through the trigram index, each with its text.
+		// The titles a typo may be of, each with its text: found by the
+		// query's longest word through the trigram index, and, while no title
+		// matched otherwise, by the first letters of its last word through the
+		// words' (a typo of a word's beginning).
 		sql.WriteString(`SELECT i.id, i.type, com_nalet_katalog_search_text(i.title) AS t ` + from + `
 			WHERE (SELECT n FROM found) < $6
 			  AND $8 <<% com_nalet_katalog_search_text(i.title)
 			  AND i.type = ANY ($4::text[])` + capped)
+		if q.stem != nil {
+			sql.WriteString(`
+			UNION
+			SELECT i.id, i.type, com_nalet_katalog_search_text(i.title) ` + from + `
+			WHERE (SELECT n FROM found) = 0
+			  AND com_nalet_katalog_search_words(i.title) @@ $10::tsquery
+			  AND i.type = ANY ($4::text[])` + capped)
+		}
 	} else {
 		sql.WriteString(`SELECT NULL::varchar AS id, NULL::varchar AS type, NULL::text AS t WHERE false`)
 	}
@@ -375,9 +417,9 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 	sql.WriteString(`),
 		typos AS (
 			SELECT id, type FROM near
-			WHERE ` + typoWords("t", "$7::text[]") + `
+			WHERE ` + typoWords("t", "$7::text[]", "(SELECT n FROM found) = 0") + `
 			  AND id NOT IN (SELECT id FROM words) AND id NOT IN (SELECT id FROM other)
-			ORDER BY type = 'episode', strict_word_similarity($1, t) DESC, id
+			ORDER BY type = 'episode', word_similarity($1, t) DESC, id
 			LIMIT $5),
 		plot AS (`)
 	if !q.short() {
@@ -411,7 +453,7 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 			            WHEN n.t LIKE $1 || '%' OR n.j LIKE $2 || '%' OR n.t ~ $9 THEN 'prefix'
 			            WHEN n.id IN (SELECT id FROM words) THEN 'words'
 			            ELSE 'alternative' END AS match,
-			       CASE WHEN n.via = 1 THEN strict_word_similarity($1, n.t)
+			       CASE WHEN n.via = 1 THEN word_similarity($1, n.t)
 			            WHEN n.via = 2 THEN 0 ELSE similarity(n.t, $1) END AS sim
 			FROM normed n),
 		ranked AS (
@@ -440,14 +482,26 @@ func candidates(limit int) int { return max(3*limit, 60) }
 // query's words (a text[]). Every word of the query begins a word of t, or,
 // of minTypoWord characters or more, is close to a word of t that is as long
 // or longer (trigram similarity of typoSimilarity or more: "nevrland" to
-// "neverland"; "transi" to no "tran", a word the query has gone past).
-func typoWords(t, words string) string {
-	return fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM unnest(%[2]s) AS w(word)
+// "neverland"; "transi" to no "tran", a word the query has gone past). While
+// typing holds (an SQL condition: no title matched the query otherwise), the
+// last word may instead be a typo of the beginning of a word of t, as
+// minTypingWord says ("transi" of "transylvarium"); "" leaves that out.
+func typoWords(t, words, typing string) string {
+	beginning := ""
+	if typing != "" {
+		beginning = fmt.Sprintf(`
+			                      OR (w.n = cardinality(%[1]s) AND char_length(w.word) >= %[2]d AND %[3]s
+			                          AND left(tw.word, %[4]d) = left(w.word, %[4]d)
+			                          AND (word_similarity(w.word, tw.word) >= %[5]v
+			                               OR similarity(w.word, left(tw.word, char_length(w.word))) >= %[6]v))`,
+			words, minTypingWord, typing, typingStem, typingSimilarity, typoSimilarity)
+	}
+	return fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM unnest(%[2]s) WITH ORDINALITY AS w(word, n)
 			      WHERE NOT EXISTS (SELECT 1 FROM unnest(string_to_array(%[1]s, ' ')) AS tw(word)
 			          WHERE tw.word LIKE w.word || '%%'
 			             OR (char_length(w.word) >= %[3]d AND char_length(tw.word) >= char_length(w.word)
-			                 AND similarity(w.word, tw.word) >= %[4]v)))`,
-		t, words, minTypoWord, typoSimilarity)
+			                 AND (similarity(w.word, tw.word) >= %[4]v%[5]s))))`,
+		t, words, minTypoWord, typoSimilarity, beginning)
 }
 
 // searchPage reads the page a search ranked: the query withCTEs ends with the
@@ -570,13 +624,13 @@ const (
 // (words), of one of the other names the person is known by (alternative,
 // 030's alsoknownas), and a name close to the query (similar, while those
 // fill no page: every word of the query begins a word of the name or is a
-// typo of a whole word of it, typoWords). Within a tier the people credited
-// on more titles come first, then the closer names, then by name; a person
-// credited on none is not found. A query shorter than three characters reads
-// the beginning of names alone. A capped viewer's credits count the titles
-// the cap allows, and a person credited on none of them is not found
-// (WithMaxAge). Until 049 is in place the people are found as GET /people
-// finds them (SearchPeople).
+// typo of a whole word of it, typoWords; never of a word's beginning, as a
+// title's may be). Within a tier the people credited on more titles come
+// first, then the closer names, then by name; a person credited on none is
+// not found. A query shorter than three characters reads the beginning of
+// names alone. A capped viewer's credits count the titles the cap allows,
+// and a person credited on none of them is not found (WithMaxAge). Until 049
+// is in place the people are found as GET /people finds them (SearchPeople).
 func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int) ([]Person, error) {
 	if s == nil || s.Pool == nil {
 		return nil, ErrNoPool
@@ -643,7 +697,9 @@ func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int)
 		sql.WriteString(`SELECT NULL::varchar AS id WHERE false`)
 	}
 	// The typos of a name, found by the query's longest word through the
-	// trigram index, each with its text (typoWords).
+	// trigram index, each with its text (typoWords, without the typo of a
+	// word's beginning: a name found by its first letters alone is too loose
+	// a match to show beside the titles).
 	sql.WriteString(`),
 		near AS MATERIALIZED (`)
 	if q.longest != "" && !q.short() {
@@ -656,7 +712,7 @@ func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int)
 	sql.WriteString(`),
 		typos AS (
 			SELECT id FROM near
-			WHERE ` + typoWords("t", "$6::text[]") + `
+			WHERE ` + typoWords("t", "$6::text[]", "") + `
 			  AND id NOT IN (SELECT id FROM starts) AND id NOT IN (SELECT id FROM words) AND id NOT IN (SELECT id FROM aka)
 			ORDER BY strict_word_similarity($1, t) DESC, id LIMIT $4),
 		cand AS (
