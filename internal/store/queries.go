@@ -100,7 +100,12 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	if opts.RatingMin != nil {
 		wheres = append(wheres, "i.rating >= "+add(*opts.RatingMin))
 	}
-	if opts.Genre != "" {
+	// The filter bar's search (change 5.C1). strpos, not LIKE: no character of
+	// what is typed is a pattern's.
+	if opts.TitleContains != "" {
+		wheres = append(wheres, "strpos(lower(i.title), lower("+add(opts.TitleContains)+")) > 0")
+	}
+	if len(opts.Genres) > 0 {
 		// EXISTS subquery instead of a JOIN keeps each item row unique
 		// without needing SELECT DISTINCT (which collides with the
 		// "newest" sort — Postgres rejects ORDER BY on a column outside
@@ -110,7 +115,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 			SELECT 1
 			FROM com_nalet_katalog_itemgenres ig
 			JOIN com_nalet_katalog_genres g ON g.id = ig.genre_id
-			WHERE ig.item_id = i.id AND g.name = `+add(opts.Genre)+`
+			WHERE ig.item_id = i.id AND g.name = ANY(`+add(opts.Genres)+`::text[])
 		)`)
 	}
 
@@ -233,8 +238,8 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 // query among films, series or episodes, by relevance (no order of its own,
 // or title's, the default), with no filter.
 func ranked(opts ListOpts) bool {
-	if opts.Query == "" || (opts.Sort != "" && opts.Sort != "title") || opts.Genre != "" ||
-		opts.YearMin != nil || opts.YearMax != nil || opts.RatingMin != nil {
+	if opts.Query == "" || (opts.Sort != "" && opts.Sort != "title") || len(opts.Genres) > 0 ||
+		opts.TitleContains != "" || opts.YearMin != nil || opts.YearMax != nil || opts.RatingMin != nil {
 		return false
 	}
 	for _, t := range SearchTypes {

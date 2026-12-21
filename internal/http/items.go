@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -215,16 +217,48 @@ func (h *ItemsHandler) Person(w http.ResponseWriter, r *http.Request) {
 // helpers
 // -----------------------------------------------------------------------------
 
+// How much of a list's filters is read: so many genres, and so many
+// characters of title_contains (as of a search's query).
+const (
+	maxListGenres    = 64
+	maxTitleContains = 200
+)
+
+// listGenres are the genres a list is asked for: each once, the empty ones
+// left out, at most maxListGenres.
+func listGenres(values []string) []string {
+	var out []string
+	for _, v := range values {
+		if v != "" && len(out) < maxListGenres && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// titleContains is the text a list's titles are to hold: v trimmed, up to its
+// maxTitleContains'th character, without what the database takes in no text
+// (a NUL, bytes that are no UTF-8).
+func titleContains(v string) string {
+	v = strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(v, "\x00", ""), ""))
+	if r := []rune(v); len(r) > maxTitleContains {
+		v = string(r[:maxTitleContains])
+	}
+	return v
+}
+
 // parseListOpts translates the standard chino-web browse query parameters
-// (q, year_min, year_max, rating_min, genre, sort, limit, offset) into
-// the store-layer ListOpts. Bad values are silently dropped — never
-// return a 400 just because a UI control sent "year_min=banana".
+// (q, title_contains, year_min, year_max, rating_min, genre, sort, limit,
+// offset) into the store-layer ListOpts; genre may be repeated. Bad values
+// are silently dropped — never return a 400 just because a UI control sent
+// "year_min=banana".
 func parseListOpts(r *http.Request) store.ListOpts {
 	q := r.URL.Query()
 	opts := store.ListOpts{
-		Query: q.Get("q"),
-		Genre: q.Get("genre"),
-		Sort:  q.Get("sort"),
+		Query:         q.Get("q"),
+		TitleContains: titleContains(q.Get("title_contains")),
+		Genres:        listGenres(q["genre"]),
+		Sort:          q.Get("sort"),
 	}
 	if v := q.Get("year_min"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 1800 && n < 2200 {

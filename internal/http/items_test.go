@@ -28,8 +28,8 @@ func TestParseListOpts_GoodValues(t *testing.T) {
 	if o.RatingMin == nil || *o.RatingMin != 7.5 {
 		t.Errorf("RatingMin = %v, want 7.5", o.RatingMin)
 	}
-	if o.Genre != "Sci-Fi" {
-		t.Errorf("Genre = %q, want Sci-Fi", o.Genre)
+	if len(o.Genres) != 1 || o.Genres[0] != "Sci-Fi" {
+		t.Errorf("Genres = %q, want Sci-Fi alone", o.Genres)
 	}
 	if o.Sort != "year" {
 		t.Errorf("Sort = %q, want year", o.Sort)

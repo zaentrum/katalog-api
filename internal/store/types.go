@@ -202,8 +202,13 @@ type ListOpts struct {
 	YearMin   *int
 	YearMax   *int
 	RatingMin *float64
-	Genre     string // genre name (case-sensitive equality)
-	Sort      string // 'rating' | 'year' | 'title' | 'newest' | '' (default by sortTitle)
-	Limit     int    // clamped to [1, 200], default 50
-	Offset    int    // clamped to >=0, default 0
+	// Genres are genre names (case-sensitive equality): a title of any of
+	// them is kept.
+	Genres []string
+	// TitleContains keeps the titles whose title holds it, whatever the
+	// capitals, in the list's order: no search, so nothing is ranked.
+	TitleContains string
+	Sort          string // 'rating' | 'year' | 'title' | 'newest' | '' (default by sortTitle)
+	Limit         int    // clamped to [1, 200], default 50
+	Offset        int    // clamped to >=0, default 0
 }
