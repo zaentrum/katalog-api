@@ -20,10 +20,29 @@ servers:
 paths:
   /healthz:
     get:
-      summary: Liveness probe
+      summary: Liveness probe, and what this server takes
       responses:
         "200":
           description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  features:
+                    type: object
+                    description: >
+                      What this server takes that an older one does not, for a
+                      service that offers it on. An older server sends none.
+                    properties:
+                      browse_filters:
+                        type: boolean
+                        description: >
+                          The lists take genre more than once and
+                          title_contains.
   /api/v1/search:
     get:
       summary: Search the catalog
@@ -128,10 +147,11 @@ paths:
         (before katalog-manager's migration 049, by the catalog's search
         vector, else the title). The type lists (/api/v1/movies, /series,
         /episodes, /albums) take the same parameters; on /movies, /series and
-        /episodes a q without a filter (genre, year_min, year_max,
-        rating_min) or an order of its own (sort other than title) is ranked
-        as /api/v1/search ranks the titles of that type, and total counts what
-        that search found.
+        /episodes a q without a filter (title_contains, genre, year_min,
+        year_max, rating_min) or an order of its own (sort other than title)
+        is ranked as /api/v1/search ranks the titles of that type, at most 400
+        of them, and total counts what that search found. The filters add up;
+        of several genres, a title of any of them fits.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/MaxRating"
@@ -140,9 +160,27 @@ paths:
           schema:
             type: string
         - in: query
-          name: genre
+          name: title_contains
+          description: >
+            The titles whose title holds it, whatever the capitals, in the
+            order sort names: a filter, never a search, so nothing is ranked
+            and total counts every such title. No character of it is a
+            pattern's. Trimmed, and read up to its 200th character.
           schema:
             type: string
+          example: night
+        - in: query
+          name: genre
+          description: >
+            A genre's name; repeated for several (genre=Drama&genre=Comedy), a
+            title of any of them being listed. At most 64 are read, each once.
+          schema:
+            type: array
+            maxItems: 64
+            items:
+              type: string
+          style: form
+          explode: true
         - in: query
           name: year_min
           schema:

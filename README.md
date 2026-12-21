@@ -80,6 +80,22 @@ the same with episodes in up to 25 ms; the people in 1–12 ms. A half-typed
 word with a typo (tier 6's last word) answers in 2–9 ms, with episodes in up
 to 25 ms.
 
+## Lists
+
+`GET /api/v1/movies`, `/series`, `/episodes`, `/albums` and `/items` list
+titles a page at a time (`limit`, `offset`) with the `total` of the whole list,
+in the order of `sort` (`title`, `newest`, `rating`, `year`), filtered by
+`year_min`, `year_max`, `rating_min` and:
+
+- `genre`, a genre's name, repeated for several: a title of any of them is
+  listed. At most 64 are read.
+- `title_contains`: the titles whose title holds it, whatever the capitals,
+  read up to its 200th character. It filters and ranks nothing, unlike `q`.
+
+`GET /healthz`, which asks for no bearer, names these two as
+`features.browse_filters`, so that a service in front of this one can tell an
+older katalog-api, which reads one genre and no `title_contains`.
+
 ## Credits and people
 
 - `GET /api/v1/items/{id}?include=people` lists a title's credits (`cast`):
