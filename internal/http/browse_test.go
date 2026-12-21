@@ -1,12 +1,16 @@
 package http
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/zaentrum/katalog-api/internal/config"
 )
 
 // 5.C1: genre may be repeated: each genre once, the empty ones left out, at
@@ -53,5 +57,27 @@ func Test5C1ListOptsReadTheTitleSearch(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// 5.C1: /healthz, which asks for no bearer, says that the lists take several
+// genres and a title search: chino-api reads it before it offers the filter
+// bar.
+func Test5C1HealthzSaysBrowseFilters(t *testing.T) {
+	h, err := NewRouter(config.Config{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	var body struct {
+		Status   string          `json:"status"`
+		Features map[string]bool `json:"features"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("%d %q: %v", w.Code, w.Body, err)
+	}
+	if w.Code != http.StatusOK || body.Status != "ok" || !body.Features["browse_filters"] {
+		t.Errorf("%d %q, want status ok and features.browse_filters", w.Code, w.Body)
 	}
 }

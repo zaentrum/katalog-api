@@ -22,8 +22,15 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * 1e9)) // 30s
 
+	// features names what this katalog-api takes that an older one does not,
+	// for a service that offers it on: chino-api reads it here, without a
+	// bearer. browse_filters: the lists take genre more than once and
+	// title_contains (change 5.C1).
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":   "ok",
+			"features": map[string]bool{"browse_filters": true},
+		})
 	})
 	r.Handle("/metrics", promhttp.Handler())
 
