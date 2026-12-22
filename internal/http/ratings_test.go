@@ -212,7 +212,7 @@ func TestVisibleRoute(t *testing.T) {
 		{"?ids=m16&ids=mu,m6&max_rating=16", 200, `{"ids":["m16","m6"]}`},
 		{"?ids=m16,m6,m0&max_rating=twelve", 200, `{"ids":["m0"]}`},
 		{"?max_rating=12", 200, `{"ids":[]}`},
-		{"?ids=m6", 400, `{"error":"max_rating is required"}`},
+		{"?ids=m6", 400, `{"error":"max_rating or libraries is required"}`},
 		{"?ids=" + manyIDs(501) + "&max_rating=12", 400, `{"error":"at most 500 ids at a time"}`},
 		{"?ids=" + manyIDs(500) + ",m0&max_rating=12", 400, `{"error":"at most 500 ids at a time"}`},
 		{"?ids=" + manyIDs(499) + ",m0&max_rating=12", 200, `{"ids":["m0"]}`},

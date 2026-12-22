@@ -63,9 +63,10 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	r.Get("/api/v1/items/{id}/playback", items.Playback)
 	r.Get("/api/v1/extras/{extraId}/playback", items.ExtraPlayback)
 	r.Get("/api/v1/packaged-ids", items.PackagedIDs)
-	// Same trust model for the titles a viewer capped at an age may be
-	// served (?ids=&max_rating=): chino-api asks it for a capped viewer's
-	// requests that a stream token authorizes, which carry no bearer.
+	// Same trust model for the titles a viewer capped at an age, or limited
+	// to some libraries, may be served (?ids=&max_rating=&libraries=):
+	// chino-api asks it for such a viewer's requests that a stream token
+	// authorizes, which carry no bearer.
 	r.Get("/api/v1/visible", items.Visible)
 
 	// Browse + detail surface for the product BFFs (chino-api, tv-api,
@@ -77,7 +78,9 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	api := chi.NewRouter()
 	api.Use(verifier.Middleware)
 	// A viewer with a rating cap (the bearer's max_rating, or the parameter
-	// a BFF passes) is served only what the cap allows, on every route.
+	// a BFF passes) is served only what the cap allows, and one limited to
+	// some libraries only their titles, on every route. A route added here
+	// needs a line in libraryRoutes (libraries_test.go).
 	api.Use(capped)
 
 	// One search of the catalog: films, series and episodes ranked together
@@ -126,7 +129,8 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	// catalog ids, such as an addon's service account, or a signed-in person:
 	// behind the bearer like every read above, and not behind capped. Holdings
 	// are the library's, unfiltered, so the handler refuses a capped request
-	// (403) instead of serving it more than its cap allows.
+	// (403), and one limited to some libraries, instead of serving it more
+	// than it may be served.
 	r.With(verifier.Middleware).Get("/api/v1/holdings", items.Holdings)
 
 	r.Mount("/api/v1", api)

@@ -25,6 +25,7 @@ import (
 // the library's, unfiltered by any rating, so they are never served to a
 // request capped at an age: a capped viewer is served nothing above the cap,
 // and holdings that left titles out would say the library does not hold them.
+// A request limited to some of the catalog's libraries is refused the same.
 
 // The size of a page of holdings when none is asked, and the largest one.
 const (
@@ -56,11 +57,17 @@ var (
 // none does; without, a page of every title of the type. A bad parameter is
 // 400 with {"error": "..."} saying which, and so are identities that name
 // different titles and a page past the last. A request capped at an age, by
-// its bearer's max_rating or a max_rating parameter (viewerCap), is 403.
+// its bearer's max_rating or a max_rating parameter (viewerCap), is 403, and
+// so is one limited to some libraries (viewerLibraries).
 func (h *ItemsHandler) Holdings(w http.ResponseWriter, r *http.Request) {
 	if _, capped := viewerCap(r); capped {
 		holdingsError(w, http.StatusForbidden, "holdings are the library's, unfiltered by any rating: "+
 			"a request capped at an age (the bearer's max_rating, or a max_rating parameter) is not served them")
+		return
+	}
+	if _, limited := viewerLibraries(r); limited {
+		holdingsError(w, http.StatusForbidden, "holdings are of every library: a request limited to some "+
+			"(the bearer's libraries, or a libraries parameter) is not served them")
 		return
 	}
 	q, err := parseHoldings(r.URL.Query())
