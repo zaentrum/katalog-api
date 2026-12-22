@@ -179,14 +179,17 @@ func (v *Verifier) Middleware(next http.Handler) http.Handler {
 			http.Error(w, "audience not permitted", http.StatusForbidden)
 			return
 		}
-		// The viewer's rating cap rides on the request (MaxRating).
+		// The viewer's rating cap and the libraries they are limited to ride on
+		// the request (MaxRating, Libraries).
 		var all map[string]json.RawMessage
 		if err := tok.Claims(&all); err != nil {
 			http.Error(w, "claims unreadable", http.StatusUnauthorized)
 			return
 		}
 		claim, capped := all[MaxRatingClaim]
-		next.ServeHTTP(w, r.WithContext(withMaxRating(r.Context(), claim, capped)))
+		libraries, limited := all[LibrariesClaim]
+		ctx := withLibraries(withMaxRating(r.Context(), claim, capped), libraries, limited)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
