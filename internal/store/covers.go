@@ -51,7 +51,7 @@ func coverSelect(covering bool) string {
 }
 
 // fileCap is the condition, beside the one that holds an item to its own
-// rating (capFilter), that keeps an item i of whose file no episode is out of
+// rating (ratingFilter), that keeps an item i of whose file no episode is out of
 // a viewer's cap: capAge is the cap (SQL, its parameter), and an episode out
 // of it is one rated above it (as ageOf says), or one nothing rates unless
 // show says unrated titles are served. An item that shares no file holds only

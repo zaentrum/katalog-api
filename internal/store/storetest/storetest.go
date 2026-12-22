@@ -9,8 +9,8 @@
 // catalog tables this service reads as a catalog older than migration 030 has
 // them, column for column as katalog-manager creates them (lowercase, as
 // Postgres folded the CAP DDL). Migrate030, Migrate032, Migrate036, Migrate038,
-// Migrate039, Migrate040, Migrate045, Migrate046, Migrate049 and Migrate054
-// bring the schema forward, so a test can prove a query works on a catalog
+// Migrate039, Migrate040, Migrate045, Migrate046, Migrate049, Migrate054 and
+// Migrate061 bring the schema forward, so a test can prove a query works on a catalog
 // before and after a migration — the catalog is katalog-manager's, and it
 // migrates while this service runs.
 package storetest
@@ -201,6 +201,17 @@ func (db *DB) Migrate054(t testing.TB) {
 	db.Exec(t, migration039)
 	db.Exec(t, migration040)
 	db.Exec(t, migration054)
+}
+
+// Migrate061 adds what migration 061 adds that this service reads: the
+// libraries and each title's library. The triggers that give a title its
+// library as it is made are left out: a test names it, one that is wrong too.
+func (db *DB) Migrate061(t testing.TB) {
+	t.Helper()
+	db.Exec(t, `CREATE TABLE IF NOT EXISTS com_nalet_katalog_libraries (
+  id VARCHAR(32) NOT NULL PRIMARY KEY, name VARCHAR(60) NOT NULL, kind VARCHAR(10) NOT NULL, deletedat TIMESTAMPTZ)`)
+	db.Exec(t, `ALTER TABLE com_nalet_katalog_items ADD COLUMN IF NOT EXISTS library_id VARCHAR(32)`)
+	db.Exec(t, `CREATE INDEX IF NOT EXISTS idx_items_library ON com_nalet_katalog_items (library_id)`)
 }
 
 func (db *DB) hasColumn(t testing.TB, table, column string) bool {

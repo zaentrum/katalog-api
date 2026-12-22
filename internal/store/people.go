@@ -155,7 +155,9 @@ func (s *Store) SearchPeople(ctx context.Context, q string, limit int) ([]Person
 //
 // On a catalog older than migration 030 a person is an id and a name: the
 // details are left out and has_profile is false. A capped viewer's
-// filmography leaves out the titles the cap does not allow (WithMaxAge).
+// filmography leaves out the titles the cap does not allow (WithMaxAge), and
+// one of a viewer limited to some libraries the titles of the others
+// (WithLibraries); for the latter a person with no title left does not exist.
 func (s *Store) GetPerson(ctx context.Context, id string, limit int, langs []string) (*PersonDetail, error) {
 	if s == nil || s.Pool == nil {
 		return nil, ErrNoPool
@@ -266,6 +268,9 @@ func (s *Store) GetPerson(ctx context.Context, id string, limit int, langs []str
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	if _, limited := librariesOf(ctx); limited && len(pd.Items) == 0 {
+		return nil, nil // known from titles of other libraries alone, or from none
 	}
 	if err := s.withExternalIDs(ctx, pd.Items); err != nil {
 		return nil, err

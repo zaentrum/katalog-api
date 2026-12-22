@@ -119,9 +119,10 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 		)`)
 	}
 
-	// A capped viewer is served what its cap allows (capFilter): of films and
-	// series their own rating, which an index serves, of the rest (an
-	// episode) its series' too.
+	// A capped viewer is served what its cap allows, a person limited to some
+	// libraries the titles of those (capFilter): of films and series by their
+	// own rating and library, which an index serves, of the rest (an episode)
+	// by its series' too.
 	capped, err := s.capFilter(ctx, opts.Type == "movie" || opts.Type == "series", add)
 	if err != nil {
 		return ListResult{}, err
@@ -135,7 +136,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 		return ListResult{}, err
 	}
 	from := "FROM com_nalet_katalog_items i"
-	if rated {
+	if rated || capped != "" {
 		from = fromItems
 	}
 	where := ""
@@ -569,13 +570,32 @@ func (s *Store) GetItemWithIncludes(ctx context.Context, id string, inc IncludeO
 // =============================================================================
 
 // ListGenres returns every distinct genre name in the catalogue,
-// sorted alphabetically. Used by chino-web's browse filter chips.
+// sorted alphabetically. Used by chino-web's browse filter chips. A person
+// limited to some libraries is given the genres of the titles they may be
+// served, the rating cap counted in: a genre only another library's titles
+// have would say what that library holds. A viewer with a cap alone is given
+// every genre, as before.
 func (s *Store) ListGenres(ctx context.Context) ([]string, error) {
 	if s == nil || s.Pool == nil {
 		return nil, ErrNoPool
 	}
+	var args []any
+	where := ""
+	if _, limited := librariesOf(ctx); limited {
+		held, err := s.capFilter(ctx, false, func(v any) string {
+			args = append(args, v)
+			return fmt.Sprintf("$%d", len(args))
+		})
+		if err != nil {
+			return nil, err
+		}
+		where = ` WHERE EXISTS (SELECT 1 FROM com_nalet_katalog_itemgenres ig
+			JOIN com_nalet_katalog_items i ON i.id = ig.item_id
+			LEFT JOIN com_nalet_katalog_items par ON par.id = i.parent_id
+			WHERE ig.genre_id = g.id AND ` + held + `)`
+	}
 	rows, err := s.Pool.Query(ctx,
-		`SELECT name FROM com_nalet_katalog_genres ORDER BY name`)
+		`SELECT g.name FROM com_nalet_katalog_genres g`+where+` ORDER BY g.name`, args...)
 	if err != nil {
 		return nil, err
 	}

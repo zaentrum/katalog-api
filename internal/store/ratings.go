@@ -89,7 +89,7 @@ func (s *Store) rated(ctx context.Context) (bool, error) {
 
 var unratedCatalog sync.Once
 
-// capFilter is the condition that keeps what the viewer capped at the age of
+// ratingFilter is the condition that keeps what the viewer capped at the age of
 // ctx (WithMaxAge) may be served of the items i (fromItems), binding values
 // with add: an item rated at most the cap, or one nothing rates when
 // ratings.unrated_for_capped says show. An episode one file holds with others
@@ -100,7 +100,7 @@ var unratedCatalog sync.Once
 // that has a parent after all is not served to a capped viewer. On a catalog
 // that rates nothing (no migration 036, or a role that may not read its
 // columns) a capped viewer is served nothing, and the service says so once.
-func (s *Store) capFilter(ctx context.Context, top bool, add func(any) string) (string, error) {
+func (s *Store) ratingFilter(ctx context.Context, top bool, add func(any) string) (string, error) {
 	maxAge := maxAgeOf(ctx)
 	if maxAge == nil {
 		return "", nil
