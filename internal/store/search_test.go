@@ -361,6 +361,62 @@ func TestACappedRankedSearch(t *testing.T) {
 	}
 }
 
+// The people a viewer may not be told of, credited on none of the titles the
+// viewer is served, take no place of those who are, however many match the
+// query and however well, and no answer says that they are there: it is the
+// one of a catalog without them. So for a viewer of some libraries and for one
+// with a cap, and for every way a name is found.
+func TestPeopleNotServedHideNoneWhoAre(t *testing.T) {
+	st, db := searchFixtureCatalog(t)
+	db.Migrate061(t)
+	db.Exec(t, `INSERT INTO com_nalet_katalog_items (id, type, title, sorttitle, library_id, min_age) VALUES
+		('theirs', 'movie', 'Theirs', 'theirs', 'kids', 6), ('hidden', 'movie', 'Hidden', 'hidden', 'films', 18)`)
+	cases := []struct {
+		how, q, name, aka string // the one person the viewer is served
+		limit             int
+		hidden            string // the name of those the viewer is not, and
+		hiddenAKA         string // their other one
+		hide              int
+		want              string
+	}{
+		{"by the beginning of the name", "qa", "Qantherina Longer", "", 12, "Qa", "", 2100, "prefix"},
+		{"by a word of the name", "quimby", "Longername Quimby", "", 12, "Quimby", "", 2100, "words"},
+		{"by another name", "quorra", "Fay", "Quorra Fay", 12, "Eve", "Quorra", 2100, "alternative"},
+		{"by a typo", "vexanson", "Bea Vexansom", "", 12, "Vexansson", "", 2100, "similar"},
+		{"by a typo, the page full of others", "wuhanson", "Bea Wuhansson", "", 1, "Carl Wuhanson", "", 1, "similar"},
+	}
+	for i, c := range cases {
+		const add = `INSERT INTO com_nalet_katalog_people (id, name, alsoknownas) SELECT $1::text || n, $2::text,
+			CASE WHEN $3::text <> '' THEN jsonb_build_array($3::text) END FROM generate_series(1, $4::int) n`
+		db.Exec(t, add, fmt.Sprintf("h%d-", i), c.hidden, c.hiddenAKA, c.hide)
+		db.Exec(t, add, fmt.Sprintf("t%d-", i), c.name, c.aka, 1)
+	}
+	db.Exec(t, `INSERT INTO com_nalet_katalog_itempeople (id, item_id, person_id, role)
+		SELECT 'c-' || id, CASE WHEN id LIKE 't%' THEN 'theirs' ELSE 'hidden' END, id, 'actor'
+		FROM com_nalet_katalog_people WHERE id ~ '^[th][0-9]+-[0-9]+$'`)
+	db.Exec(t, `ANALYZE`)
+	for viewer, ctx := range map[string]context.Context{
+		"of the library kids": WithLibraries(context.Background(), []string{"kids"}),
+		"capped at 12":        WithMaxAge(context.Background(), 12),
+	} {
+		for _, c := range cases {
+			people, err := st.SearchPeopleRanked(ctx, c.q, c.limit)
+			if err != nil {
+				t.Fatalf("%s: %v", c.q, err)
+			}
+			if len(people) != 1 || people[0].Name != c.name || people[0].Match != c.want || people[0].Credits != 1 {
+				t.Errorf("a viewer %s, %s, %q: %+v, want %s (%s) alone", viewer, c.how, c.q, people, c.name, c.want)
+			}
+		}
+	}
+	for _, c := range cases {
+		people, err := st.SearchPeopleRanked(context.Background(), c.q, c.limit)
+		if err != nil || len(people) == 0 || people[0].Name != c.hidden {
+			t.Errorf("a viewer without limits, %s, %q: %d people %v, want one of the others first", c.how, c.q, len(people), err)
+		}
+	}
+}
+
 // Until katalog-manager has built 049 a search matches as the list endpoints
 // did: by the catalog's search vector where it has one, else by the title.
 func TestASearchBefore049(t *testing.T) {

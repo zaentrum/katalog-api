@@ -686,9 +686,16 @@ func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int)
 		return nil, err
 	}
 	credits := `FROM cand c JOIN com_nalet_katalog_itempeople ip ON ip.person_id = c.id`
+	// Each kind of candidate is held to the viewer before it is cut
+	// (maxPeopleCandidates) and before the typos ask whether the page is full:
+	// people the viewer may not be told of would else take the places of
+	// theirs, and an answer would say that they are there.
+	theirs := ""
 	if capped != "" {
-		credits += ` JOIN com_nalet_katalog_items i ON i.id = ip.item_id
-			LEFT JOIN com_nalet_katalog_items par ON par.id = i.parent_id WHERE ` + capped
+		const titles = ` JOIN com_nalet_katalog_items i ON i.id = ip.item_id
+			LEFT JOIN com_nalet_katalog_items par ON par.id = i.parent_id WHERE `
+		credits += titles + capped
+		theirs = ` AND EXISTS (SELECT 1 FROM com_nalet_katalog_itempeople ip` + titles + `ip.person_id = p.id AND ` + capped + `)`
 	}
 
 	var sql strings.Builder
@@ -696,20 +703,20 @@ func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int)
 		params AS (SELECT $1::text, $2::text, $3::tsquery, $4::int, $5::int, $6::text[], $7::text, $8::text),
 		starts AS MATERIALIZED (SELECT p.id FROM com_nalet_katalog_people p
 			WHERE com_nalet_katalog_search_text(p.name) ~>=~ $1
-			  AND com_nalet_katalog_search_text(p.name) ~<~ ($1 || chr(1114111))
+			  AND com_nalet_katalog_search_text(p.name) ~<~ ($1 || chr(1114111))` + theirs + `
 			ORDER BY char_length(p.name), p.id LIMIT $4),
 		words AS MATERIALIZED (SELECT p.id FROM com_nalet_katalog_people p WHERE `)
 	if q.short() {
 		sql.WriteString(`false`)
 	} else {
-		sql.WriteString(`com_nalet_katalog_search_words(p.name) @@ $3::tsquery ORDER BY char_length(p.name), p.id LIMIT $4`)
+		sql.WriteString(`com_nalet_katalog_search_words(p.name) @@ $3::tsquery` + theirs + ` ORDER BY char_length(p.name), p.id LIMIT $4`)
 	}
 	sql.WriteString(`),
 		aka AS MATERIALIZED (`)
 	if aka && !q.short() {
 		sql.WriteString(`SELECT p.id FROM com_nalet_katalog_people p
 			WHERE p.alsoknownas IS NOT NULL AND com_nalet_katalog_search_words(p.alsoknownas::text) @@ $3::tsquery
-			  AND p.id NOT IN (SELECT id FROM words) AND p.id NOT IN (SELECT id FROM starts) LIMIT $4`)
+			  AND p.id NOT IN (SELECT id FROM words) AND p.id NOT IN (SELECT id FROM starts)` + theirs + ` LIMIT $4`)
 	} else {
 		sql.WriteString(`SELECT NULL::varchar AS id WHERE false`)
 	}
@@ -722,7 +729,7 @@ func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int)
 	if q.longest != "" && !q.short() {
 		sql.WriteString(`SELECT p.id, com_nalet_katalog_search_text(p.name) AS t FROM com_nalet_katalog_people p
 			WHERE (SELECT count(*) FROM (SELECT id FROM starts UNION SELECT id FROM words UNION SELECT id FROM aka) f) < $5
-			  AND $7 <<% com_nalet_katalog_search_text(p.name)`)
+			  AND $7 <<% com_nalet_katalog_search_text(p.name)` + theirs)
 	} else {
 		sql.WriteString(`SELECT NULL::varchar AS id, NULL::text AS t WHERE false`)
 	}

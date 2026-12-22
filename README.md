@@ -60,7 +60,10 @@ can show the two as one card. People are ranked by the same tiers of their
 name (`alternative`: another name they are known by, 030's `alsoknownas`; no
 plot; a typo of a whole word only, never of a word's beginning), within a
 tier by the titles that credit them, then how close the name is, then the
-name; a person credited on no title is not found.
+name; a person credited on no title is not found. A viewer with a rating cap or
+limited to some libraries is answered as by a catalog of the people their
+titles name: the others take no place among the candidates and do not count
+towards a full page, which would keep a typo from being looked for.
 
 `GET /api/v1/movies?q=`, `/series?q=` and `/episodes?q=` without a filter or
 an order of their own are ranked the same way within their type (the clients
