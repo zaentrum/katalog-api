@@ -186,7 +186,40 @@ comes from ("FSK 12" is `12` in `DE`), an episode's its series'.
 `GET /api/v1/visible?ids=a,b&max_rating=12` answers which of the ids a viewer
 at that cap may be served, `{"ids": [...]}` in their order. It is for the
 requests a stream token authorizes, which carry the cap and no bearer, and like
-the asset routes it takes no bearer: the Service is in-cluster only.
+the asset routes it takes no bearer: the Service is in-cluster only. It takes
+`libraries` as well (below), beside the cap or alone; with neither it is 400.
+
+## A person limited to some libraries
+
+A title belongs to one library of the catalog (katalog-manager's migration 061,
+`library_id`). A person may be limited to some: every route behind the bearer
+serves them the titles of the libraries in the bearer's `libraries` claim (a
+list of library ids) and in the `libraries` parameter a BFF passes (the ids
+joined by commas). With both, a library has to be in both, so a parameter
+never adds one. A request with neither sees every library, and each one added
+later. A claim that is no list of library ids, an empty one, and a parameter
+that is empty or holds anything else let no library through: nothing is
+served, never everything.
+
+A title of another library is as if the catalog did not hold it, on every route
+the rating cap holds, and beside the cap: a list leaves it out of the page and
+the total, and by id it is the 404 of an id there is not. Three things follow
+from the libraries alone: `/genres` answers the genres of the titles the person
+may be served, `/people/{id}` is 404 for a person none of whose titles they may
+be served, and an item of no library (an album, a track) is served to nobody
+who is limited. The holdings refuse a limited request (403), as a capped one.
+
+An episode is in its series' library. Where the catalog says otherwise, or the
+series is not there, it is served only to whom both libraries are given. A
+title moved to another library is that library's from the next request.
+
+An answer held to the libraries carries the header `X-Katalog-Held-To:
+libraries`. A katalog-api from before the libraries ignores the parameter and
+serves every title, without the header: so a BFF that limits a person takes an
+answer only with it, and shows them nothing until every katalog-api it may
+reach is this one or newer. On a catalog without migration 061, or a role that
+may not read `library_id`, a limited person is served nothing, and the service
+says so once.
 
 ## Playback lookups
 
@@ -194,8 +227,8 @@ The stream services find what they play through the catalog: katalog-manager
 records every path of the library as it packages, so a stream service neither
 computes a path nor walks the storage to learn what is packaged. These routes
 are internal: like the asset routes they take no bearer (the Service is
-in-cluster only, with no route out) and apply no rating cap, as a stream token
-already authorizes the request.
+in-cluster only, with no route out) and apply no rating cap and no person's
+libraries, as a stream token already authorizes the request.
 
 `GET /api/v1/items/{id}/playback` is where an item's package and its original
 are:
@@ -486,7 +519,8 @@ The holdings are the library's, not a viewer's: no rating cap applies to them,
 nor anything else that leaves a title out of a viewer's lists. So they are
 never served to a request capped at an age: one whose bearer carries
 `max_rating`, or that passes the `max_rating` parameter, is 403, as a capped
-viewer is served nothing above the cap.
+viewer is served nothing above the cap; and so is one limited to some
+libraries, by the claim or the parameter `libraries`.
 
 The identities have no index but their primary key, as katalog-manager creates
 the table. So a lookup by identity reads the table once (a hash join of the

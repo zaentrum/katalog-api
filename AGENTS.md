@@ -39,8 +39,8 @@ tests need a PostgreSQL with the `unaccent` and `pg_trgm` extensions
 (contrib) in which they may create and drop schemas and roles: each makes a
 schema of its own holding the catalog's tables before and after the
 migrations it reads, and some sign in as read-only roles they create without
-a password. Without `KATALOG_API_TEST_DATABASE_URL` they are skipped, 97 of
-the 107 tests. The README has the commands for a throwaway server.
+a password. Without `KATALOG_API_TEST_DATABASE_URL` they are skipped, all but
+about ten tests. The README has the commands for a throwaway server.
 
 ## Run it
 

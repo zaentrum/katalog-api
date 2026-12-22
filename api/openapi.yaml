@@ -15,6 +15,16 @@ info:
     unless an admin rated it. A cap that is no whole number of years is the
     strictest, 0. The holdings (`/api/v1/holdings`) are the library's and are
     not filtered: a capped request is refused them (403).
+
+    A person limited to some libraries is served the titles of those alone, on
+    the same routes and in the same way: the libraries in the bearer's
+    `libraries` claim (a list of library ids) and in the `libraries` parameter
+    a BFF passes, those in both where both are given. An empty or malformed
+    claim or parameter lets no library through. An answer held to them carries
+    the header `X-Katalog-Held-To: libraries`; a server that does not know the
+    parameter answers without it. The genres are then those of the titles the
+    person may be served, a person of the catalog none of whose titles they
+    may be served is 404, and the holdings are refused (403).
 servers:
   - url: https://katalog-api.example.com
 paths:
@@ -90,6 +100,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/MaxRating"
+        - $ref: "#/components/parameters/Libraries"
         - in: query
           name: q
           description: The query, read up to its 200th character. A blank one finds nothing.
@@ -155,6 +166,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/MaxRating"
+        - $ref: "#/components/parameters/Libraries"
         - in: query
           name: q
           schema:
@@ -227,6 +239,7 @@ paths:
           schema:
             type: string
         - $ref: "#/components/parameters/MaxRating"
+        - $ref: "#/components/parameters/Libraries"
         - in: query
           name: include
           description: >
@@ -246,15 +259,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/Item"
         "404":
-          description: Not found, or a title the viewer's rating cap leaves out
+          description: Not found, or a title the viewer's rating cap or libraries leave out
   /api/v1/visible:
     get:
-      summary: Which titles a viewer with a rating cap may be served
+      summary: Which titles a viewer with a rating cap, or limited to some libraries, may be served
       description: >
         For the requests a stream token authorizes, which carry the viewer's
-        cap but no bearer: the ids asked about, in their order and each once,
-        that name a title a viewer capped at max_rating may be served. An id
-        of no title is left out as one the cap leaves out. It takes no bearer:
+        cap and libraries but no bearer: the ids asked about, in their order
+        and each once, that name a title a viewer capped at max_rating and
+        limited to libraries may be served; one of the two is required. An id
+        of no title is left out as one they leave out. It takes no bearer:
         the Service is in-cluster only, as for the stream services' asset
         lookups.
       parameters:
@@ -265,14 +279,14 @@ paths:
             type: string
         - in: query
           name: max_rating
-          required: true
           description: The cap, a whole number of years; anything else is the strictest cap, 0.
           schema:
             type: string
           example: "12"
+        - $ref: "#/components/parameters/Libraries"
       responses:
         "200":
-          description: The ids the cap allows
+          description: The ids the cap and the libraries allow
           content:
             application/json:
               schema:
@@ -284,7 +298,7 @@ paths:
                     items:
                       type: string
         "400":
-          description: No max_rating, or more than 500 ids
+          description: Neither max_rating nor libraries, or more than 500 ids
   /api/v1/items/{id}/playback:
     get:
       summary: Where an item's package and its original are (internal)
@@ -458,7 +472,7 @@ paths:
         "403":
           description: >
             A token for an audience not allowed, or a request capped at an
-            age (with {"error": "..."})
+            age or limited to some libraries (with {"error": "..."})
         "404":
           description: No title of the type carries any of the identities
           content:
@@ -481,6 +495,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/MaxRating"
+        - $ref: "#/components/parameters/Libraries"
         - in: query
           name: q
           schema:
@@ -526,6 +541,7 @@ paths:
           schema:
             type: string
         - $ref: "#/components/parameters/MaxRating"
+        - $ref: "#/components/parameters/Libraries"
         - in: query
           name: limit
           description: Filmography size.
@@ -572,6 +588,17 @@ components:
       schema:
         type: string
       example: "12"
+    Libraries:
+      in: query
+      name: libraries
+      description: >
+        The ids of the libraries the viewer is limited to, joined by commas,
+        as a BFF passes them; with the bearer's libraries claim, a library has
+        to be in both. Empty, or anything but library ids, lets no library
+        through. Every route behind the bearer takes it.
+      schema:
+        type: string
+      example: kids-movies,shows
   schemas:
     Item:
       type: object
