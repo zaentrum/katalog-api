@@ -235,7 +235,7 @@ func dbText(v string) string {
 func listGenres(values []string) []string {
 	var out []string
 	for _, v := range values {
-		if v = dbText(v); v != "" &&len(out) < maxListGenres && !slices.Contains(out, v) {
+		if v = dbText(v); v != "" && len(out) < maxListGenres && !slices.Contains(out, v) {
 			out = append(out, v)
 		}
 	}
