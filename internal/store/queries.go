@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -623,7 +624,8 @@ func (s *Store) ListGenres(ctx context.Context) ([]string, error) {
 // yet, since the parent series can legitimately exist before any
 // episode has been scanned. Returns ErrNotFound when the id names no
 // title, or one the viewer's cap leaves out, whose episodes it leaves
-// out too, as the episodes the cap does not allow (WithMaxAge).
+// out too, as the episodes the cap does not allow (WithMaxAge). Each episode
+// says when it was added (AddedAt, 6.C27).
 func (s *Store) ListEpisodesBySeries(ctx context.Context, seriesID string) ([]Item, error) {
 	if s == nil || s.Pool == nil {
 		return nil, ErrNoPool
@@ -648,7 +650,7 @@ func (s *Store) ListEpisodesBySeries(ctx context.Context, seriesID string) ([]It
 	if capped != "" {
 		capped = " AND " + capped
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT `+cols+` `+fromItems+`
+	rows, err := s.Pool.Query(ctx, `SELECT `+cols+`, i.createdat `+fromItems+`
 		WHERE i.type = 'episode' AND i.parent_id = $1`+capped+`
 		ORDER BY i.seasonnumber NULLS LAST, i.episodenumber NULLS LAST, i.id`, args...)
 	if err != nil {
@@ -657,10 +659,12 @@ func (s *Store) ListEpisodesBySeries(ctx context.Context, seriesID string) ([]It
 	defer rows.Close()
 	out := []Item{}
 	for rows.Next() {
-		it, err := scanItem(rows)
+		var added *time.Time
+		it, err := scanItem(rows, &added)
 		if err != nil {
 			return nil, err
 		}
+		it.AddedAt = added
 		out = append(out, it)
 	}
 	if err := rows.Err(); err != nil {

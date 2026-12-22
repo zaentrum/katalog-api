@@ -629,6 +629,14 @@ components:
           type: integer
         parent_id:
           type: string
+        added_at:
+          type: string
+          format: date-time
+          description: >
+            When the catalog got the item (its createdat), in UTC. On the
+            episodes of GET /series/{id}/episodes alone; omitted on every
+            other read, and where the catalog holds no date.
+          example: "2026-11-05T18:30:00Z"
         coveredBy:
           type: string
           description: >
