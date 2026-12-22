@@ -186,6 +186,10 @@ Every item says what it is rated: `min_age` (omitted when nothing rates it),
 and `certification` with `certification_country`, the certification the age
 comes from ("FSK 12" is `12` in `DE`), an episode's its series'.
 
+A title asked for by id (`GET /api/v1/items/{id}`) says the language it was
+made in, `original_language`, an ISO 639-2 code (katalog-manager's migration
+069), an episode's its series'; omitted when nothing says it.
+
 `GET /api/v1/visible?ids=a,b&max_rating=12` answers which of the ids a viewer
 at that cap may be served, `{"ids": [...]}` in their order. It is for the
 requests a stream token authorizes, which carry the cap and no bearer, and like
@@ -277,6 +281,9 @@ are:
   that (a measurement pending, unknown or failed says nothing, and a row of a
   file the item no longer plays is none until the item is measured again),
   when the picture fills the whole frame, and for a series.
+- `originalLanguage` is the language the item was made in, an ISO 639-2 code
+  (`zxx` for one without dialogue), an episode's its series'; a stream service
+  marks the audio tracks in it. Omitted when nothing says it.
 - `coveredBy` is sent for an episode held in the file of another, its holder,
   whose package, previous versions, original and picture area these are (see
   [Episodes that share a file](#episodes-that-share-a-file)); omitted for

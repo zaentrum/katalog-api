@@ -492,6 +492,9 @@ func (s *Store) GetItem(ctx context.Context, id string) (Item, error) {
 	if err := s.withExternalIDs(ctx, one); err != nil {
 		return Item{}, err
 	}
+	if one[0].OriginalLanguage, err = s.originalLanguageOf(ctx, id); err != nil {
+		return Item{}, err
+	}
 	return one[0], nil
 }
 

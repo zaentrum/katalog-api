@@ -67,6 +67,11 @@ type Playback struct {
 	Previous    []PackageRef `json:"previous"`
 	Original    *Original    `json:"original"`
 	PictureArea *PictureArea `json:"pictureArea,omitempty"`
+	// OriginalLanguage is the language the item was made in
+	// (originallanguage.go), an episode's its series', a covered episode's
+	// too: a stream service marks the audio tracks in it. Omitted when
+	// nothing says it.
+	OriginalLanguage string `json:"originalLanguage,omitempty"`
 }
 
 // holder is the item whose file p plays: the holder of a covered episode,
@@ -234,6 +239,9 @@ func (s *Store) Playback(ctx context.Context, itemID string) (Playback, error) {
 	}
 	if origPath != nil {
 		p.Original = &Original{Path: *origPath, SourceID: origSource}
+	}
+	if p.OriginalLanguage, err = s.originalLanguageOf(ctx, p.ItemID); err != nil {
+		return Playback{}, err
 	}
 	if p.Type == "series" {
 		return p, nil // a series is played by its episodes
