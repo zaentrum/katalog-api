@@ -224,12 +224,18 @@ const (
 	maxTitleContains = 200
 )
 
+// dbText is v without what the database takes in no text: a NUL, and bytes
+// that are no UTF-8. Every text of a list's query is read through it.
+func dbText(v string) string {
+	return strings.ToValidUTF8(strings.ReplaceAll(v, "\x00", ""), "")
+}
+
 // listGenres are the genres a list is asked for: each once, the empty ones
 // left out, at most maxListGenres.
 func listGenres(values []string) []string {
 	var out []string
 	for _, v := range values {
-		if v != "" && len(out) < maxListGenres && !slices.Contains(out, v) {
+		if v = dbText(v); v != "" &&len(out) < maxListGenres && !slices.Contains(out, v) {
 			out = append(out, v)
 		}
 	}
@@ -238,9 +244,9 @@ func listGenres(values []string) []string {
 
 // titleContains is the text a list's titles are to hold: v trimmed, up to its
 // maxTitleContains'th character, without what the database takes in no text
-// (a NUL, bytes that are no UTF-8).
+// (dbText).
 func titleContains(v string) string {
-	v = strings.TrimSpace(strings.ToValidUTF8(strings.ReplaceAll(v, "\x00", ""), ""))
+	v = strings.TrimSpace(dbText(v))
 	if r := []rune(v); len(r) > maxTitleContains {
 		v = string(r[:maxTitleContains])
 	}
@@ -255,7 +261,7 @@ func titleContains(v string) string {
 func parseListOpts(r *http.Request) store.ListOpts {
 	q := r.URL.Query()
 	opts := store.ListOpts{
-		Query:         q.Get("q"),
+		Query:         dbText(q.Get("q")),
 		TitleContains: titleContains(q.Get("title_contains")),
 		Genres:        listGenres(q["genre"]),
 		Sort:          q.Get("sort"),

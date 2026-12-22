@@ -60,6 +60,28 @@ func Test5C1ListOptsReadTheTitleSearch(t *testing.T) {
 	}
 }
 
+// 5.C1: no text of a list's query reaches the database with what it takes in
+// no text, which it answers with an error: a genre and q are cleaned as the
+// title search is, and a value with nothing left is left out.
+func Test5C1ListOptsReadNoBytesTheDatabaseRefuses(t *testing.T) {
+	for _, c := range []struct {
+		name, query string
+		genres      []string
+		q           string
+	}{
+		{"a genre of a NUL alone", "genre=%00", nil, ""},
+		{"a genre of a byte that is no UTF-8", "genre=%ff", nil, ""},
+		{"inside genres, one twice once cleaned", "genre=Dra%00ma&genre=Com%ffedy&genre=Drama", []string{"Drama", "Comedy"}, ""},
+		{"q of a NUL alone", "q=%00", nil, ""},
+		{"inside q", "q=ni%00g%ffht", nil, "night"},
+	} {
+		got := parseListOpts(httptest.NewRequest("GET", "/api/v1/movies?"+c.query, nil))
+		if !slices.Equal(got.Genres, c.genres) || got.Query != c.q {
+			t.Errorf("%s: genres %q and q %q, want %q and %q", c.name, got.Genres, got.Query, c.genres, c.q)
+		}
+	}
+}
+
 // 5.C1: /healthz, which asks for no bearer, says that the lists take several
 // genres and a title search: chino-api reads it before it offers the filter
 // bar.
