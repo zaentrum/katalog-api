@@ -9,8 +9,8 @@
 // catalog tables this service reads as a catalog older than migration 030 has
 // them, column for column as katalog-manager creates them (lowercase, as
 // Postgres folded the CAP DDL). Migrate030, Migrate032, Migrate036, Migrate038,
-// Migrate039, Migrate040, Migrate045, Migrate046, Migrate049, Migrate054 and
-// Migrate061 bring the schema forward, so a test can prove a query works on a catalog
+// Migrate039, Migrate040, Migrate045, Migrate046, Migrate049, Migrate054,
+// Migrate061 and Migrate069 bring the schema forward, so a test can prove a query works on a catalog
 // before and after a migration — the catalog is katalog-manager's, and it
 // migrates while this service runs.
 package storetest
@@ -159,6 +159,13 @@ func (db *DB) Migrate040(t testing.TB) {
 func (db *DB) Migrate045(t testing.TB) {
 	t.Helper()
 	db.Exec(t, migration045)
+}
+
+// Migrate069 adds what migration 069 adds: the language a title was made in.
+func (db *DB) Migrate069(t testing.TB) {
+	t.Helper()
+	db.Exec(t, `ALTER TABLE com_nalet_katalog_items
+  ADD COLUMN IF NOT EXISTS originallanguage VARCHAR(3)`)
 }
 
 // Migrate046 adds what migration 046 adds: the name the scanner made a series

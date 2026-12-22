@@ -676,6 +676,13 @@ components:
           type: string
           description: The certification's country, ISO 3166-1 alpha-2.
           example: US
+        original_language:
+          type: string
+          description: >
+            The language the title was made in, an ISO 639-2 code (an
+            episode's is its series'; zxx for one without dialogue). Given by
+            GET /items/{id} alone; omitted when nothing says it.
+          example: eng
         genres:
           type: array
           items:
@@ -1112,6 +1119,13 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Original"
             - type: "null"
+        originalLanguage:
+          type: string
+          description: >
+            The language the item was made in, an ISO 639-2 code (an
+            episode's is its series'; zxx for one without dialogue). Omitted
+            when nothing says it, and before katalog-manager's migration 069.
+          example: eng
         pictureArea:
           description: >
             The part of the frame the picture fills, as the analyzer measured

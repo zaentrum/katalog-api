@@ -21,6 +21,11 @@ type Item struct {
 	EpisodeNumber *int    `json:"episode_number,omitempty"`
 	ParentID      string  `json:"parent_id,omitempty"`
 
+	// OriginalLanguage is the language the title was made in
+	// (originallanguage.go), an ISO 639-2 code, an episode's its series'.
+	// Set on a title asked for by id alone; omitted when nothing says it.
+	OriginalLanguage string `json:"original_language,omitempty"`
+
 	// CoveredBy, Covers and EpisodeEnd are set on the episodes one file holds
 	// (katalog-manager's migration 045, covers.go), named as the library
 	// names them. A covered episode names its holder, the first episode the
