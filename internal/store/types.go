@@ -1,5 +1,7 @@
 package store
 
+import "time"
+
 // Item is the wire shape of a catalog item served by katalog-api.
 //
 // Field names follow the *clean REST* convention used by chino-api's
@@ -68,6 +70,11 @@ type Item struct {
 	Trailers []Trailer   `json:"trailers,omitempty"`
 	Extras   []Extra     `json:"extras,omitempty"`
 	Segments *SegSummary `json:"segments,omitempty"`
+
+	// AddedAt is when the catalog got the item (items.createdat, stored in
+	// UTC). Set on a series' episode list alone (6.C27), and omitted where
+	// the catalog holds no date.
+	AddedAt *time.Time `json:"added_at,omitempty"`
 
 	// Roles is set on a person's filmography only (GET /people/{id}): the
 	// person's roles on this item, in credit-list order.

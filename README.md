@@ -437,6 +437,21 @@ episode.
 - A role that may not read the table is served its items without them, until
   it may (`GRANT SELECT ON com_nalet_katalog_itemexternalids TO <role>`).
 
+## When an episode was added
+
+`GET /api/v1/series/{id}/episodes` says of each episode when the catalog got
+it (6.C27), so that a caller can tell an episode that was there at a time from
+one added since:
+
+```json
+{"id": "e26", "type": "episode", "title": "Later", "year": 2026, "added_at": "2026-11-05T18:30:00Z"}
+```
+
+`added_at` is the item's `createdat`, which the catalog keeps in UTC, as an
+RFC 3339 time. It is omitted where the catalog holds none, and on every other
+read. It is the date the catalog holds now: whatever katalog-manager writes to
+`createdat` is what is sent.
+
 ## Holdings by identity
 
 A service that thinks in those identities rather than in catalog ids, such as
