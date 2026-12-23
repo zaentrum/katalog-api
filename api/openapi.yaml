@@ -246,7 +246,10 @@ paths:
         see. The most comes first, titles never watched last, ties by title as
         sort=title orders them; series with the same number are tied, and one
         whose number is 0 but that was watched comes before those never
-        watched. Each item says its number (times_watched), 0 included. It
+        watched. Each item says its number (times_watched), 0 included. Where
+        the body has viewed_at, each watched item also says its last viewing
+        (last_viewed_at), a series' the latest of the episodes its number
+        counts, and the page says how many of total were watched (watched). It
         writes nothing.
       security: [{ bearerAuth: [] }]
       parameters:
@@ -278,6 +281,13 @@ paths:
                     or an episode's. An id the list has no title of, and a
                     number of 0 or less, count nothing.
                   additionalProperties: { type: integer }
+                viewed_at:
+                  type: object
+                  description: >
+                    When each of those was last viewed, by the same ids (RFC
+                    3339). An id that viewings counts nothing for, counts
+                    nothing here.
+                  additionalProperties: { type: string, format: date-time }
                 exclude:
                   type: array
                   description: Ids the list leaves out, and total with them.
@@ -681,6 +691,12 @@ components:
           description: >
             On a most watched list alone (POST /api/v1/movies, /series): the
             number the title is ranked by.
+        last_viewed_at:
+          type: string
+          format: date-time
+          description: >
+            On a watched item of a most watched list whose body had viewed_at:
+            its last viewing, a series' the latest of the episodes counted.
         sort_title:
           type: string
         year:
@@ -1158,6 +1174,11 @@ components:
           type: integer
         offset:
           type: integer
+        watched:
+          type: integer
+          description: >
+            On a most watched list whose body had viewed_at: how many of total
+            were watched; they come first.
     Playback:
       type: object
       required: [itemId, type, package, previous, original]

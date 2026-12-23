@@ -216,14 +216,25 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	// The viewings the caller sent order films and series by how often each
 	// was watched, in place of any sort above (5.C23). Bound after the count,
 	// which names none of their values.
-	var times string
+	var (
+		byViewings   bool
+		watchedTotal *int
+	)
 	if opts.Viewings != nil {
-		join, column, order, err := s.mostWatched(ctx, opts, add)
+		rank, err := s.mostWatched(ctx, opts, add)
 		if err != nil {
 			return ListResult{}, err
 		}
-		from, times, orderBy = from+" "+join, column, order
-		cols += ", " + times
+		from, orderBy, byViewings = from+" "+rank.join, rank.order, true
+		cols += ", " + rank.times + ", " + rank.last
+		if opts.ViewedAt != nil {
+			watchedSQL := "SELECT COUNT(*) " + from + " " +
+				"WHERE " + strings.Join(append(slices.Clip(wheres), rank.watched), " AND ")
+			watchedTotal = new(int)
+			if err := s.Pool.QueryRow(ctx, watchedSQL, args...).Scan(watchedTotal); err != nil {
+				return ListResult{}, fmt.Errorf("count watched items: %w", err)
+			}
+		}
 	}
 
 	// Genre filter is an EXISTS subquery (not a JOIN), so each item row
@@ -245,17 +256,18 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	for rows.Next() {
 		var (
 			watched float64
+			last    *time.Time
 			extra   []any
 		)
-		if times != "" {
-			extra = []any{&watched}
+		if byViewings {
+			extra = []any{&watched, &last}
 		}
 		it, err := scanItem(rows, extra...)
 		if err != nil {
 			return ListResult{}, err
 		}
-		if times != "" {
-			it.TimesWatched = &watched
+		if byViewings {
+			it.TimesWatched, it.LastViewedAt = &watched, last
 		}
 		items = append(items, it)
 	}
@@ -265,7 +277,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	if err := s.withExternalIDs(ctx, items); err != nil {
 		return ListResult{}, err
 	}
-	return ListResult{Items: items, Total: total, Limit: opts.Limit, Offset: opts.Offset}, nil
+	return ListResult{Items: items, Total: total, Limit: opts.Limit, Offset: opts.Offset, Watched: watchedTotal}, nil
 }
 
 // ranked reports whether a list is a search ranked as /search ranks it: a
