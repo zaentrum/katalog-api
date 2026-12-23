@@ -80,6 +80,10 @@ type Item struct {
 	// (mostwatched.go) alone: the number the title is ranked by. A pointer,
 	// so 0 is sent.
 	TimesWatched *float64 `json:"times_watched,omitempty"`
+	// LastViewedAt is set on such a list where its caller sent when each title
+	// was last viewed: a film's own time, a series' latest among the episodes
+	// its number counts. Omitted on a title never watched.
+	LastViewedAt *time.Time `json:"last_viewed_at,omitempty"`
 
 	// Roles is set on a person's filmography only (GET /people/{id}): the
 	// person's roles on this item, in credit-list order.
@@ -208,6 +212,9 @@ type ListResult struct {
 	Total  int    `json:"total"`
 	Limit  int    `json:"limit"`
 	Offset int    `json:"offset"`
+	// Watched is set on a most watched list whose caller sent the last viewings
+	// (ListOpts.ViewedAt): how many of Total were watched, which come first.
+	Watched *int `json:"watched,omitempty"`
 }
 
 // ListOpts is the common set of list-endpoint parameters. Year +
@@ -233,6 +240,10 @@ type ListOpts struct {
 	// the most watched, whatever Sort says, and each item says its number
 	// (TimesWatched, mostwatched.go). Empty: none was watched.
 	Viewings map[string]int64
+	// ViewedAt, when not nil beside Viewings, is when each of those titles was
+	// last viewed, by id: the list then says each watched title's last viewing
+	// (LastViewedAt) and how many were watched (ListResult.Watched).
+	ViewedAt map[string]time.Time
 	// Exclude are ids of titles the list leaves out, and its total with them.
 	Exclude []string
 }

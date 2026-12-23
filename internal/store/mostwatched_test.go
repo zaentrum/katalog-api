@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zaentrum/katalog-api/internal/store/storetest"
 )
@@ -146,5 +147,71 @@ func Test5C23ARankingHoldsTheViewersLimits(t *testing.T) {
 	free := context.Background()
 	if got := mostWatchedPage(t, st, free, ListOpts{Type: "series", Viewings: views}); got != "s=4.5 t=3 of 2" {
 		t.Errorf("uncapped: %s", got)
+	}
+}
+
+// The last viewings sent come back, a series' the latest of the episodes its
+// number counts (no special, none the viewer may not see), with how many titles
+// of the whole filtered list were watched, on every page. A list whose caller
+// sent none says neither.
+func Test16C32ARankingSaysTheLastViewingsAndHowManyWereWatched(t *testing.T) {
+	st, db := open(t)
+	db.Migrate036(t)
+	addItem(t, db, "m1", "movie", "Anchor", 2000, 7)
+	addItem(t, db, "m2", "movie", "Beacon", 1990, 7)
+	addItem(t, db, "m3", "movie", "Compass", 2000, 7)
+	show(t, db, "s", "Delta", [2]int{0, 1}, [2]int{1, 1}, [2]int{1, 2}, [2]int{1, 3})
+	show(t, db, "t", "Ember", [2]int{1, 1})
+	show(t, db, "u", "Fjord", [2]int{0, 1})
+	db.Exec(t, `UPDATE com_nalet_katalog_items SET min_age = 6`)
+	db.Exec(t, `UPDATE com_nalet_katalog_items SET min_age_override = 16 WHERE id = 's-1-3'`)
+	day := func(d int) time.Time { return time.Date(2020, time.January, d, 12, 0, 0, 0, time.UTC) }
+	views := map[string]int64{"m1": 1, "m2": 2, "s-0-1": 1, "s-1-1": 1, "s-1-2": 1, "s-1-3": 1, "u-0-1": 1}
+	viewed := map[string]time.Time{"m1": day(1), "m2": day(2), "m3": day(9), "s-0-1": day(8),
+		"s-1-1": day(4), "s-1-2": day(3), "s-1-3": day(7), "u-0-1": day(5)}
+	page := func(ctx context.Context, opts ListOpts) string {
+		t.Helper()
+		opts.Viewings, opts.ViewedAt = views, viewed
+		res, err := st.ListItems(ctx, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, it := range res.Items {
+			last := "-"
+			if it.LastViewedAt != nil {
+				last = fmt.Sprint(it.LastViewedAt.UTC().Day())
+			}
+			out = append(out, it.ID+"@"+last)
+		}
+		if res.Watched == nil {
+			t.Fatalf("no number of watched titles")
+		}
+		return fmt.Sprintf("%s: %d of %d", strings.Join(out, " "), *res.Watched, res.Total)
+	}
+	year := 2000
+	capped := WithMaxAge(context.Background(), 12)
+	for _, c := range []struct {
+		name, want string
+		ctx        context.Context
+		opts       ListOpts
+	}{
+		{"films", "m2@2 m1@1 m3@-: 2 of 3", context.Background(), ListOpts{Type: "movie"}},
+		{"films, a page past the watched", "m3@-: 2 of 3", context.Background(), ListOpts{Type: "movie", Offset: 2}},
+		{"films, filtered", "m1@1 m3@-: 1 of 2", context.Background(), ListOpts{Type: "movie", YearMin: &year}},
+		{"series", "s@7 t@- u@-: 1 of 3", context.Background(), ListOpts{Type: "series"}},
+		{"series, capped", "s@4: 1 of 3", capped, ListOpts{Type: "series", Limit: 1}},
+		{"series, past the end", ": 1 of 3", context.Background(), ListOpts{Type: "series", Offset: 5}},
+	} {
+		if got := page(c.ctx, c.opts); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	res, err := st.ListItems(context.Background(), ListOpts{Type: "series", Viewings: views})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Watched != nil || res.Items[0].LastViewedAt != nil {
+		t.Errorf("no last viewings sent: %v %v", res.Watched, res.Items[0].LastViewedAt)
 	}
 }

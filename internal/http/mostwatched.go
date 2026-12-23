@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 )
 
 // maxViewingsBody bounds the body of a most watched list: some hundred
@@ -10,11 +11,13 @@ import (
 const maxViewingsBody = 16 << 20
 
 // viewingsBody is the body of a most watched list: how many times each title
-// was watched, by id (an episode by its own id, never a series by its), and
-// the titles to leave out of the list.
+// was watched, by id (an episode by its own id, never a series by its), when it
+// was last viewed, where the caller wants the list to say it, and the titles to
+// leave out of the list.
 type viewingsBody struct {
-	Viewings map[string]int64 `json:"viewings"`
-	Exclude  []string         `json:"exclude"`
+	Viewings map[string]int64     `json:"viewings"`
+	ViewedAt map[string]time.Time `json:"viewed_at"`
+	Exclude  []string             `json:"exclude"`
 }
 
 // mostWatched answers POST /movies and /series (5.C23): the list the GET of
@@ -35,6 +38,14 @@ func (h *ItemsHandler) mostWatched(itemType string) http.HandlerFunc {
 		for id, n := range body.Viewings {
 			if id = dbText(id); id != "" {
 				opts.Viewings[id] = n
+			}
+		}
+		if body.ViewedAt != nil {
+			opts.ViewedAt = make(map[string]time.Time, len(body.ViewedAt))
+			for id, at := range body.ViewedAt {
+				if id = dbText(id); id != "" {
+					opts.ViewedAt[id] = at
+				}
 			}
 		}
 		for _, id := range body.Exclude {

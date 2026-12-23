@@ -39,6 +39,14 @@ func Test5C23PostRanksByTheViewingsSent(t *testing.T) {
 			t.Errorf("%q: %d %s, want 400", body, code, got)
 		}
 	}
+	// The last viewings, where sent, come back with how many were watched.
+	code, got = post("/movies", `{"viewings":{"a":1},"viewed_at":{"a":"2020-01-02T10:00:00Z","\u0000":"2020-01-02T10:00:00Z"}}`)
+	if code != http.StatusOK || !strings.Contains(got, `"last_viewed_at":"2020-01-02T`) || !strings.Contains(got, `"watched":1`) {
+		t.Errorf("viewed_at: %d %s", code, got)
+	}
+	if code, got := post("/movies", `{"viewings":{"a":1},"viewed_at":{"a":"yesterday"}}`); code != http.StatusBadRequest {
+		t.Errorf("viewed_at that is no time: %d %s, want 400", code, got)
+	}
 	// A NUL, which the database takes in no text, is no id.
 	if code, got := post("/movies", `{"viewings":{"a\u0000":1},"exclude":["\u0000"]}`); code != http.StatusOK {
 		t.Errorf("NUL: %d %s", code, got)
