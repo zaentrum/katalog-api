@@ -25,11 +25,12 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	// features names what this katalog-api takes that an older one does not,
 	// for a service that offers it on: chino-api reads it here, without a
 	// bearer. browse_filters: the lists take genre more than once and
-	// title_contains (change 5.C1).
+	// title_contains (change 5.C1). most_watched: /movies and /series take a
+	// POST that orders them by the viewings it sends (change 5.C23).
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"status":   "ok",
-			"features": map[string]bool{"browse_filters": true},
+			"features": map[string]bool{"browse_filters": true, "most_watched": true},
 		})
 	})
 	r.Handle("/metrics", promhttp.Handler())
@@ -98,6 +99,10 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	api.Get("/series", items.listByType("series"))
 	api.Get("/episodes", items.listByType("episode"))
 	api.Get("/albums", items.listByType("album"))
+	// Films and series in the order of the most watched, by the viewings the
+	// BFF sends (change 5.C23).
+	api.Post("/movies", items.mostWatched("movie"))
+	api.Post("/series", items.mostWatched("series"))
 
 	// Catalogue-wide vocabulary list, used by chino-web's filter chips.
 	api.Get("/genres", items.Genres)

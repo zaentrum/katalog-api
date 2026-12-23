@@ -99,6 +99,26 @@ in the order of `sort` (`title`, `newest`, `rating`, `year`), filtered by
 `features.browse_filters`, so that a service in front of this one can tell an
 older katalog-api, which reads one genre and no `title_contains`.
 
+### Most watched
+
+`POST /api/v1/movies` and `/series` give the list the `GET` of the same query
+gives, ordered by how often each title was watched. The catalog holds no
+viewings, so the caller sends them:
+
+```json
+{ "viewings": { "<film or episode id>": 3 }, "exclude": ["<id>"] }
+```
+
+A film ranks by its number. A series ranks by the viewings of its episodes
+divided by the number of its episodes, to one decimal; specials (season 0) and
+episodes the viewer may not see are left out of both. The most comes first,
+never watched last, ties by title; each item says its number as
+`times_watched`. `exclude` leaves titles out of the list and its `total`. It
+only reads. `features.most_watched` of `/healthz` says a server takes it.
+
+The whole list is ranked for every page: for films one join with what was sent,
+for series an aggregate over every episode as well.
+
 ## Credits and people
 
 - `GET /api/v1/items/{id}?include=people` lists a title's credits (`cast`):

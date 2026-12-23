@@ -125,7 +125,8 @@ func libraryCatalog(t *testing.T, searched bool) (http.Handler, *authtest.Issuer
 // with neither.
 type listed struct {
 	path, holds, seen string
-	searched          bool // it needs the search's indexes
+	searched          bool   // it needs the search's indexes
+	body              string // of a POST
 }
 
 // libraryRoutes are the routes of the service, each with what holds it to the
@@ -170,6 +171,11 @@ var libraryRoutes = map[string]struct {
 		{path: "", holds: "Hidden", seen: "Seen"},
 		{path: "?q=example", holds: "Hidden", seen: "Seen"},
 		{path: "?q=example&year_min=1990", holds: "Hidden", seen: "Seen", searched: true}}},
+	"POST /api/v1/movies": {lists: []listed{
+		{path: "", holds: "Hidden", seen: "Seen", body: `{"viewings":{"m-seen":1,"m-hidden":5}}`},
+		{path: "?q=example", holds: "Hidden", seen: "Seen", body: `{"viewings":{}}`}}},
+	"POST /api/v1/series": {lists: []listed{
+		{path: "", holds: "Hidden", seen: "Seen", body: `{"viewings":{"e-hidden":5}}`}}},
 	"GET /api/v1/series": {lists: []listed{
 		{path: "", holds: "Hidden", seen: "Seen"},
 		{path: "?q=example", holds: "Hidden", seen: "Seen"}}},
@@ -225,7 +231,7 @@ func TestEveryRouteIsHeldToTheLibraries(t *testing.T) {
 	)
 	for _, searched := range []bool{true, false} {
 		h, iss := libraryCatalog(t, searched)
-		ask := func(p person, path string) *httptest.ResponseRecorder {
+		send := func(p person, method, path, body string) *httptest.ResponseRecorder {
 			if p.param != "" {
 				sep := "?"
 				if strings.Contains(path, "?") {
@@ -233,12 +239,13 @@ func TestEveryRouteIsHeldToTheLibraries(t *testing.T) {
 				}
 				path += sep + p.param
 			}
-			r := httptest.NewRequest(http.MethodGet, path, nil)
+			r := httptest.NewRequest(method, path, strings.NewReader(body))
 			r.Header.Set("Authorization", "Bearer "+iss.Person(t, p.claims))
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
 			return w
 		}
+		ask := func(p person, path string) *httptest.ResponseRecorder { return send(p, http.MethodGet, path, "") }
 
 		mounted := map[string]bool{}
 		if err := chi.Walk(h.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
@@ -262,21 +269,22 @@ func TestEveryRouteIsHeldToTheLibraries(t *testing.T) {
 			if held := d.lists != nil || d.hidden != nil || d.refused != ""; held == (d.open != "") {
 				t.Errorf("%s needs a proof or a reason, one of them", route)
 			}
-			at := func(id string) string { return strings.Replace(strings.TrimPrefix(route, "GET "), "{id}", id, 1) }
+			method, pattern, _ := strings.Cut(route, " ")
+			at := func(id string) string { return strings.Replace(pattern, "{id}", id, 1) }
 
 			for _, l := range d.lists {
 				if l.searched && !searched {
 					continue
 				}
 				path := at(d.served) + l.path
-				if w := ask(person{}, path); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), l.holds) || w.Header().Get(heldToHeader) != "" {
+				if w := send(person{}, method, path, l.body); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), l.holds) || w.Header().Get(heldToHeader) != "" {
 					t.Errorf("%s, no limit: %d %v %s, want %s, and no word of the libraries", path, w.Code, w.Header(), w.Body, l.holds)
 				}
 				for _, p := range limited {
 					if d.noBearer && !strings.HasSuffix(p.param, seen) {
 						continue
 					}
-					w := ask(p, path)
+					w := send(p, method, path, l.body)
 					body := w.Body.String()
 					if w.Code != http.StatusOK || !strings.Contains(body, l.seen) || strings.Contains(strings.ToLower(body), "hidden") {
 						t.Errorf("%s, limited %s: %d %s, want %s and nothing hidden", path, p.who, w.Code, body, l.seen)
@@ -289,7 +297,7 @@ func TestEveryRouteIsHeldToTheLibraries(t *testing.T) {
 					if d.noBearer && (p.param == "" || p.claims != nil) {
 						continue
 					}
-					w := ask(p, path)
+					w := send(p, method, path, l.body)
 					if body := w.Body.String(); w.Code != http.StatusOK && w.Code != http.StatusNotFound || strings.Contains(body, `"id"`) ||
 						strings.Contains(body, "-seen") || strings.Contains(body, "-hidden") || strings.Contains(body, "Drama") {
 						t.Errorf("%s, %s: %d %s, want nothing", path, p.who, w.Code, body)

@@ -35,6 +35,10 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	if opts.Offset < 0 {
 		opts.Offset = 0
 	}
+	// Most watched is asked of films and series alone (mostWatched).
+	if opts.Viewings != nil && opts.Type != "movie" && opts.Type != "series" {
+		opts.Viewings = nil
+	}
 	if ranked(opts) {
 		return s.listRanked(ctx, opts)
 	}
@@ -120,6 +124,11 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 		)`)
 	}
 
+	// Titles the caller leaves out of the list (ListOpts.Exclude).
+	if len(opts.Exclude) > 0 {
+		wheres = append(wheres, "i.id <> ALL("+add(opts.Exclude)+"::text[])")
+	}
+
 	// A capped viewer is served what its cap allows, a person limited to some
 	// libraries the titles of those (capFilter): of films and series by their
 	// own rating and library, which an index serves, of the rest (an episode)
@@ -183,7 +192,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	// (each client then re-ranked client-side over just the fetched page —
 	// a band-aid that couldn't see better matches on later pages). Ranking
 	// here fixes every client at once and is correct across the whole set.
-	if opts.Query != "" && (opts.Sort == "" || opts.Sort == "title") {
+	if opts.Query != "" && (opts.Sort == "" || opts.Sort == "title") && opts.Viewings == nil {
 		if searched != nil {
 			n := add(searched.text)
 			orderBy = "CASE WHEN com_nalet_katalog_search_text(i.title) = " + n + " THEN 0 " +
@@ -204,6 +213,19 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 		}
 	}
 
+	// The viewings the caller sent order films and series by how often each
+	// was watched, in place of any sort above (5.C23). Bound after the count,
+	// which names none of their values.
+	var times string
+	if opts.Viewings != nil {
+		join, column, order, err := s.mostWatched(ctx, opts, add)
+		if err != nil {
+			return ListResult{}, err
+		}
+		from, times, orderBy = from+" "+join, column, order
+		cols += ", " + times
+	}
+
 	// Genre filter is an EXISTS subquery (not a JOIN), so each item row
 	// is already unique — no DISTINCT needed. This also lets ORDER BY
 	// reference columns outside the SELECT list, which is what the
@@ -221,9 +243,19 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 
 	items := make([]Item, 0, opts.Limit)
 	for rows.Next() {
-		it, err := scanItem(rows)
+		var (
+			watched float64
+			extra   []any
+		)
+		if times != "" {
+			extra = []any{&watched}
+		}
+		it, err := scanItem(rows, extra...)
 		if err != nil {
 			return ListResult{}, err
+		}
+		if times != "" {
+			it.TimesWatched = &watched
 		}
 		items = append(items, it)
 	}
@@ -240,7 +272,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 // query among films, series or episodes, by relevance (no order of its own,
 // or title's, the default), with no filter.
 func ranked(opts ListOpts) bool {
-	if opts.Query == "" || (opts.Sort != "" && opts.Sort != "title") || len(opts.Genres) > 0 ||
+	if opts.Query == "" || opts.Viewings != nil || len(opts.Exclude) > 0 || (opts.Sort != "" && opts.Sort != "title") || len(opts.Genres) > 0 ||
 		opts.TitleContains != "" || opts.YearMin != nil || opts.YearMax != nil || opts.RatingMin != nil {
 		return false
 	}
