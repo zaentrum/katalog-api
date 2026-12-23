@@ -76,6 +76,11 @@ type Item struct {
 	// the catalog holds no date.
 	AddedAt *time.Time `json:"added_at,omitempty"`
 
+	// TimesWatched is set on a list ordered by the viewings its caller sent
+	// (mostwatched.go) alone: the number the title is ranked by. A pointer,
+	// so 0 is sent.
+	TimesWatched *float64 `json:"times_watched,omitempty"`
+
 	// Roles is set on a person's filmography only (GET /people/{id}): the
 	// person's roles on this item, in credit-list order.
 	Roles []string `json:"roles,omitempty"`
@@ -223,4 +228,11 @@ type ListOpts struct {
 	Sort          string // 'rating' | 'year' | 'title' | 'newest' | '' (default by sortTitle)
 	Limit         int    // clamped to [1, 200], default 50
 	Offset        int    // clamped to >=0, default 0
+	// Viewings, when not nil, is how many times each title was watched, by id,
+	// an episode by its own: a list of films or series is then in the order of
+	// the most watched, whatever Sort says, and each item says its number
+	// (TimesWatched, mostwatched.go). Empty: none was watched.
+	Viewings map[string]int64
+	// Exclude are ids of titles the list leaves out, and its total with them.
+	Exclude []string
 }
