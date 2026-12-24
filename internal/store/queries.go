@@ -207,15 +207,17 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 		} else {
 			qExact := add(opts.Query)
 			qPrefix := add(opts.Query + "%")
-			rank := "0"
+			// No rank where there is no search_vector: a constant here would
+			// be read as the position of a column.
+			rank := ""
 			if has, err := s.columns(ctx, "com_nalet_katalog_items", "search_vector"); err != nil {
 				return ListResult{}, err
 			} else if has["search_vector"] {
-				rank = "ts_rank_cd(i.search_vector, websearch_to_tsquery('simple', " + add(opts.Query) + "))"
+				rank = "ts_rank_cd(i.search_vector, websearch_to_tsquery('simple', " + add(opts.Query) + ")) DESC, "
 			}
 			orderBy = "CASE WHEN lower(i.title) = lower(" + qExact + ") THEN 0 " +
 				"WHEN i.title ILIKE " + qPrefix + " THEN 1 ELSE 2 END, " +
-				rank + " DESC, " + byName + " ASC, i.id ASC"
+				rank + byName + " ASC, i.id ASC"
 		}
 	}
 
