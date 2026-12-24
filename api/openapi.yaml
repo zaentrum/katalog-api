@@ -763,6 +763,10 @@ components:
             its last viewing, a series' the latest of the episodes counted.
         sort_title:
           type: string
+          description: >
+            What the order by title reads, and the ties of the other orders.
+            Omitted on a title without one, which is ordered by its title in
+            lower case.
         year:
           type: integer
         rating:

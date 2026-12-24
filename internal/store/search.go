@@ -613,12 +613,12 @@ func (s *Store) searchItemsAsBefore(ctx context.Context, query string, types []s
 		where += ` AND ` + capped
 	}
 	sql := `WITH
-		matched AS MATERIALIZED (SELECT i.id, i.title, i.sorttitle, ` + rank + ` AS rank,
+		matched AS MATERIALIZED (SELECT i.id, i.title, ` + byName + ` AS byname, ` + rank + ` AS rank,
 			CASE WHEN lower(i.title) = lower($1) THEN 'exact' WHEN i.title ILIKE $1 || '%' THEN 'prefix' ELSE 'words' END AS match
 			` + fromItems + ` ` + where + `),
 		ranked AS (
 			SELECT id, match, row_number() OVER (ORDER BY CASE match WHEN 'exact' THEN 0 WHEN 'prefix' THEN 1 ELSE 2 END,
-			       rank DESC, sorttitle ASC NULLS LAST, id) AS ord
+			       rank DESC, byname ASC, id) AS ord
 			FROM matched ORDER BY ord LIMIT $3),
 		hits AS (SELECT id FROM matched)`
 	total, items, err := s.searchPage(ctx, sql, `SELECT count(*) FROM matched`, args)

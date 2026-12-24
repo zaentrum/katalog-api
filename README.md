@@ -88,7 +88,10 @@ to 25 ms.
 `GET /api/v1/movies`, `/series`, `/episodes`, `/albums` and `/items` list
 titles a page at a time (`limit`, `offset`) with the `total` of the whole list,
 in the order of `sort` (`title`, `newest`, `rating`, `year`), filtered by
-`year_min`, `year_max`, `rating_min` and:
+`year_min`, `year_max`, `rating_min` and the two below. The order by title,
+which also breaks the ties of `rating`, of `year`, of the most watched, of a
+search and of a person's titles, is that of the sort title; a title without one
+is ordered by its title in lower case.
 
 - `genre`, a genre's name, repeated for several: a title of any of them is
   listed. At most 64 are read.

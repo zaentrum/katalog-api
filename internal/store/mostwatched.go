@@ -52,7 +52,7 @@ func (s *Store) mostWatched(ctx context.Context, opts ListOpts, add func(any) st
 	}
 	sent := "unnest(" + add(ids) + "::text[], " + add(counts) + "::bigint[], " +
 		add(viewed) + "::timestamptz[]) AS v(id, n, seen)"
-	const byTitle = ", i.sorttitle ASC NULLS LAST, i.id ASC"
+	const byTitle = ", " + byName + " ASC, i.id ASC"
 	if opts.Type == "movie" {
 		return ranking{
 			join:    "LEFT JOIN " + sent + " ON v.id = i.id",

@@ -16,6 +16,11 @@ import (
 // List queries (Movies / Series / Episodes / Albums browse).
 // =============================================================================
 
+// byName is what a title i is ordered by where titles are listed by name, and
+// where another order ties: its sort title, or, emptied (NULL or an empty
+// text), its title in lower case, as katalog-manager makes sort titles.
+const byName = "COALESCE(NULLIF(i.sorttitle, ''), lower(i.title))"
+
 // listItems is the shared workhorse: type discriminator + optional FTS +
 // genre filter + year/rating range + sort + pagination. Returns the page
 // of items AND the total match count for the same filter, so the caller
@@ -157,16 +162,16 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 		return ListResult{}, fmt.Errorf("count items: %w", err)
 	}
 
-	// Sort. Defaulting to sorttitle keeps the page order stable across
-	// requests (which year/rating ties would not, since they're ints
+	// Sort. Defaulting to the name, then the id, keeps the page order stable
+	// across requests (which year/rating ties would not, since they're ints
 	// with a long tail of duplicates). createdat DESC is the "newest"
 	// shelf — used by the "Recently added" rail on chino-web.
-	orderBy := "i.sorttitle ASC NULLS LAST, i.id ASC"
+	orderBy := byName + " ASC, i.id ASC"
 	switch opts.Sort {
 	case "rating":
-		orderBy = "i.rating DESC NULLS LAST, i.sorttitle ASC, i.id ASC"
+		orderBy = "i.rating DESC NULLS LAST, " + byName + " ASC, i.id ASC"
 	case "year":
-		orderBy = "i.year DESC NULLS LAST, i.sorttitle ASC, i.id ASC"
+		orderBy = "i.year DESC NULLS LAST, " + byName + " ASC, i.id ASC"
 	case "title":
 		// Same as default; named here for explicit-intent callers.
 	case "newest":
@@ -181,7 +186,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 
 	// Relevance ranking for search. When a query is present and the caller
 	// didn't ask for an explicit sort, order by MATCH QUALITY instead of
-	// alphabetically: exact title → title-prefix → FTS rank → sorttitle.
+	// alphabetically: exact title → title-prefix → FTS rank → name.
 	// Previously search returned `sorttitle ASC` regardless of how well a
 	// row matched, so an exact hit buried in the A–Z order never surfaced
 	// (each client then re-ranked client-side over just the fetched page —
@@ -192,7 +197,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 			n := add(searched.text)
 			orderBy = "CASE WHEN com_nalet_katalog_search_text(i.title) = " + n + " THEN 0 " +
 				"WHEN com_nalet_katalog_search_text(i.title) LIKE " + n + " || '%' THEN 1 ELSE 2 END, " +
-				"i.sorttitle ASC NULLS LAST, i.id ASC"
+				byName + " ASC, i.id ASC"
 		} else {
 			qExact := add(opts.Query)
 			qPrefix := add(opts.Query + "%")
@@ -204,7 +209,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 			}
 			orderBy = "CASE WHEN lower(i.title) = lower(" + qExact + ") THEN 0 " +
 				"WHEN i.title ILIKE " + qPrefix + " THEN 1 ELSE 2 END, " +
-				rank + " DESC, i.sorttitle ASC NULLS LAST, i.id ASC"
+				rank + " DESC, " + byName + " ASC, i.id ASC"
 		}
 	}
 

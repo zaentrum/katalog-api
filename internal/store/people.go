@@ -250,7 +250,7 @@ func (s *Store) GetPerson(ctx context.Context, id string, limit int, langs []str
 		JOIN com_nalet_katalog_items i ON i.id = c.item_id
 		LEFT JOIN com_nalet_katalog_items par ON par.id = i.parent_id
 		`+capped+`
-		ORDER BY i.year DESC NULLS LAST, i.rating DESC NULLS LAST, i.sorttitle ASC NULLS LAST, i.id
+		ORDER BY i.year DESC NULLS LAST, i.rating DESC NULLS LAST, `+byName+` ASC, i.id
 		LIMIT $2`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("person filmography: %w", err)
