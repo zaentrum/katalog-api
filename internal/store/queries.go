@@ -16,10 +16,16 @@ import (
 // List queries (Movies / Series / Episodes / Albums browse).
 // =============================================================================
 
+// nameCollation is the collation names are ordered in, titles, genres, people
+// and collections alike: ICU's root order, the same whatever the database's
+// locale, in which "Ä" stands beside "A" and not after "Z", katalog-manager's.
+// It needs a PostgreSQL built with ICU, as the official images are.
+const nameCollation = `pg_catalog."und-x-icu"`
+
 // byName is what a title i is ordered by where titles are listed by name, and
 // where another order ties: its sort title, or, emptied (NULL or an empty
 // text), its title in lower case, as katalog-manager makes sort titles.
-const byName = "COALESCE(NULLIF(i.sorttitle, ''), lower(i.title))"
+const byName = `COALESCE(NULLIF(i.sorttitle, ''), lower(i.title)) COLLATE ` + nameCollation
 
 // listItems is the shared workhorse: type discriminator + optional FTS +
 // genre filter + year/rating range + sort + pagination. Returns the page
@@ -663,7 +669,7 @@ func (s *Store) ListGenres(ctx context.Context) ([]string, error) {
 			WHERE ig.genre_id = g.id AND ` + held + `)`
 	}
 	rows, err := s.Pool.Query(ctx,
-		`SELECT g.name FROM com_nalet_katalog_genres g`+where+` ORDER BY g.name`, args...)
+		`SELECT g.name FROM com_nalet_katalog_genres g`+where+` ORDER BY g.name COLLATE `+nameCollation+`, g.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -789,7 +795,7 @@ func (s *Store) listGenresFor(ctx context.Context, itemID string) ([]string, err
 		FROM com_nalet_katalog_itemgenres ig
 		JOIN com_nalet_katalog_genres g ON g.id = ig.genre_id
 		WHERE ig.item_id = $1
-		ORDER BY g.name`, itemID)
+		ORDER BY g.name COLLATE `+nameCollation+`, g.id`, itemID)
 	if err != nil {
 		return nil, err
 	}
@@ -862,13 +868,13 @@ func (s *Store) listPeopleFor(ctx context.Context, itemID string) ([]CastEntry, 
 			       `+col("episodecount", "integer")+` AS episodecount,
 			       `+roleRank("$2", "ip.role")+` AS rank,
 			       row_number() OVER (PARTITION BY ip.role
-			           ORDER BY `+col("ordinal", "integer")+` ASC NULLS LAST, p.name, p.id) AS n
+			           ORDER BY `+col("ordinal", "integer")+` ASC NULLS LAST, p.name COLLATE `+nameCollation+`, p.id) AS n
 			FROM com_nalet_katalog_itempeople ip
 			JOIN com_nalet_katalog_people p ON p.id = ip.person_id
 			WHERE ip.item_id = $1
 		) c
 		WHERE n <= CASE WHEN role = 'actor' THEN $3::int ELSE $4::int END
-		ORDER BY rank, role, ordinal ASC NULLS LAST, name, person_id`,
+		ORDER BY rank, role, ordinal ASC NULLS LAST, name COLLATE `+nameCollation+`, person_id`,
 		itemID, creditRoles, actorCap, crewCap)
 	if err != nil {
 		return nil, err

@@ -479,7 +479,7 @@ func (s *Store) searchItems(ctx context.Context, opts SearchOpts, limit int) (Se
 			              WHEN match = 'exact' THEN 1 WHEN match = 'prefix' THEN 2 WHEN match = 'words' THEN 3 ELSE 4 END,
 			         CASE WHEN match IN ('plot', 'similar') THEN (type = 'episode')::int WHEN type <> 'episode' THEN 0
 			              WHEN match = 'exact' THEN 1 WHEN match = 'prefix' THEN 2 ELSE 3 END,
-			         sim DESC, rating DESC NULLS LAST, title, id) AS ord
+			         sim DESC, rating DESC NULLS LAST, title COLLATE ` + nameCollation + `, id) AS ord
 			FROM matched ORDER BY ord LIMIT $6),
 		hits AS (SELECT id FROM words UNION SELECT id FROM other UNION SELECT id FROM typos)`)
 
@@ -760,7 +760,7 @@ func (s *Store) SearchPeopleRanked(ctx context.Context, query string, limit int)
 		SELECT t.id, t.name, t.credits::int, ` + strings.ReplaceAll(profile, "p.id", "t.id") + `, t.match
 		FROM tiered t
 		ORDER BY CASE t.match WHEN 'exact' THEN 1 WHEN 'prefix' THEN 2 WHEN 'words' THEN 3 WHEN 'alternative' THEN 4 ELSE 5 END,
-		         t.credits DESC, t.sim DESC, t.name, t.id
+		         t.credits DESC, t.sim DESC, t.name COLLATE ` + nameCollation + `, t.id
 		LIMIT $5`)
 	rows, err := s.Pool.Query(ctx, sql.String(), append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
 	if err != nil {

@@ -109,7 +109,7 @@ const collectionOrder = `ci.position, ci.item_id`
 
 // byCollectionName is the order collections c are listed in, whatever the
 // database's locale: katalog-manager's.
-const byCollectionName = `c.name COLLATE pg_catalog."und-x-icu", c.id`
+const byCollectionName = `c.name COLLATE ` + nameCollation + `, c.id`
 
 // hasPicture is whether the collection c has a picture of the kind.
 func hasPicture(kind string) string {

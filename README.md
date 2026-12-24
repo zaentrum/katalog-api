@@ -93,6 +93,10 @@ which also breaks the ties of `rating`, of `year`, of the most watched, of a
 search and of a person's titles, is that of the sort title; a title without one
 is ordered by its title in lower case.
 
+Titles and names (genres, people, collections) are ordered in ICU's root order,
+whatever the database's locale: "Ägypten" stands beside "A", not after "Z". The
+database needs a PostgreSQL built with ICU, as the official images are.
+
 - `genre`, a genre's name, repeated for several: a title of any of them is
   listed. At most 64 are read.
 - `title_contains`: the titles whose title holds it, whatever the capitals,

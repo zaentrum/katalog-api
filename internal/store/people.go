@@ -128,7 +128,7 @@ func (s *Store) SearchPeople(ctx context.Context, q string, limit int) ([]Person
 			     WHEN unaccent(p.name) ILIKE unaccent($1) || '%' THEN 1
 			     ELSE 2 END,
 			count(DISTINCT ip.item_id) DESC,
-			p.name ASC
+			p.name COLLATE `+nameCollation+` ASC, p.id
 		LIMIT $2`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search people: %w", err)
