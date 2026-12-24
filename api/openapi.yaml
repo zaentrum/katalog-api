@@ -319,8 +319,8 @@ paths:
           name: include
           description: >
             Comma-separated associations to fold in: genres, people (alias
-            cast), subtitles, trailers, extras, segments. Unknown tokens are
-            ignored. The subtitles and the segments are of the file the item
+            cast), subtitles, trailers, extras, segments, collections. Unknown
+            tokens are ignored. The subtitles and the segments are of the file the item
             plays: an episode covered by another's file (coveredBy) is served
             its holder's.
           schema:
@@ -335,6 +335,70 @@ paths:
                 $ref: "#/components/schemas/Item"
         "404":
           description: Not found, or a title the viewer's rating cap or libraries leave out
+  /api/v1/collections:
+    get:
+      summary: List the catalog's collections
+      description: >
+        A collection is a set of films and series that belong together, in an
+        order (katalog-manager's migration 070). It is given to a person only
+        when they may be served two or more of its titles, by their rating cap
+        and their libraries, and its count is of those alone. By name. Empty on
+        a catalog without collections, and while the role may not read them.
+        The answer is the person's: nothing keeps it for another.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/MaxRating"
+        - $ref: "#/components/parameters/Libraries"
+        - in: query
+          name: limit
+          description: How many a page holds. Anything but 1 to 200 is 50, as on the other lists.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: A page of collections
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionPage"
+        "401":
+          description: No bearer, or one that does not verify
+  /api/v1/collections/{id}:
+    get:
+      summary: Get a collection and its titles
+      description: >
+        The collection with the titles of it the person may be served, in its
+        order, each as a list answers a title. A collection they may be served
+        fewer than two titles of is answered as an id there is not.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/MaxRating"
+        - $ref: "#/components/parameters/Libraries"
+      responses:
+        "200":
+          description: The collection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionDetail"
+        "401":
+          description: No bearer, or one that does not verify
+        "404":
+          description: No such collection, or one the person may not be served two titles of
   /api/v1/visible:
     get:
       summary: Which titles a viewer with a rating cap, or limited to some libraries, may be served
@@ -826,6 +890,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Extra"
+        collections:
+          description: >
+            With include=collections, on a film or a series. The collections it
+            is in, by name: those the person may be served two or more titles
+            of. Omitted when there are none, and on a catalog without
+            collections.
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemCollection"
         roles:
           description: >
             On a person's filmography only: the person's roles on this item,
@@ -855,13 +928,80 @@ components:
               type: string
             matched:
               type: boolean
+    Collection:
+      type: object
+      required: [id, name, count, has_poster, has_backdrop]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        count:
+          type: integer
+          minimum: 2
+          description: How many of its titles the person may be served.
+        has_poster:
+          type: boolean
+          description: >
+            It has a poster, served by the catalog manager at
+            /api/artwork/collection/{id}/poster.
+        has_backdrop:
+          type: boolean
+          description: It has a backdrop, at /api/artwork/collection/{id}/backdrop.
+    CollectionPage:
+      type: object
+      required: [collections, total, limit, offset]
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/Collection"
+        total:
+          type: integer
+          description: How many collections the person is given in all.
+        limit:
+          type: integer
+        offset:
+          type: integer
+    CollectionDetail:
+      allOf:
+        - $ref: "#/components/schemas/Collection"
+        - type: object
+          required: [items]
+          properties:
+            description:
+              type: string
+              description: Omitted when it has none.
+            items:
+              type: array
+              description: The titles the person may be served, in the collection's order.
+              items:
+                $ref: "#/components/schemas/Item"
+    ItemCollection:
+      type: object
+      required: [id, name, count, position]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        count:
+          type: integer
+          minimum: 2
+          description: How many of its titles the person may be served.
+        position:
+          type: integer
+          minimum: 1
+          description: The title's place among those, 1 for the first.
     ExternalIds:
       type: object
       description: >
         The identities a title has outside the catalog, as enrichment found
         them: for each source the catalog keeps an id of it in, keyed as
         stored, that id. The sources in use are tmdb, tvdb and imdb for a
-        film or a series, and tmdb-episode for an episode. Of two ids of one
+        film or a series, tmdb-collection for a film (the reference database's
+        id of the series of films it belongs to, not the id of a collection of
+        this catalog), and tmdb-episode for an episode. Of two ids of one
         source the catalog keeps for a title, the same one is sent every time.
       additionalProperties:
         type: string

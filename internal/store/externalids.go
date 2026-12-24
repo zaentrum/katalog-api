@@ -8,9 +8,10 @@ import (
 // A title carries the identities it has outside the catalog: its id in a
 // reference database, one source at a time, as enrichment found them (the
 // catalog's base table com_nalet_katalog_itemexternalids). The sources in use
-// are tmdb, tvdb and imdb for a film or a series, and tmdb-episode for an
-// episode. TMDB numbers films and shows apart, so a tmdb id names a title
-// together with the item's type.
+// are tmdb, tvdb and imdb for a film or a series, tmdb-collection for a film,
+// the series of films it belongs to (katalog-manager's migration 072), and
+// tmdb-episode for an episode. TMDB numbers films and shows apart, so a tmdb
+// id names a title together with the item's type.
 
 // externalIDsTable is where the catalog keeps the items' identities, a row per
 // item and source.

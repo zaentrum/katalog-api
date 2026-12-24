@@ -49,8 +49,8 @@ func (h *ItemsHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // Get returns a single item by id, optionally expanded via `?include=`
-// (genres, people, subtitles, trailers, extras, segments). 404 when the id
-// doesn't exist in the items table.
+// (genres, people, subtitles, trailers, extras, segments, collections). 404
+// when the id doesn't exist in the items table.
 func (h *ItemsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	inc := store.ParseInclude(r.URL.Query().Get("include"))

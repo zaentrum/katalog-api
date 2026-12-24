@@ -85,6 +85,7 @@ func libraryCatalog(t *testing.T, searched bool) (http.Handler, *authtest.Issuer
 		db.Migrate049(t)
 	}
 	db.Migrate061(t)
+	db.Migrate070(t)
 	db.Exec(t, `INSERT INTO com_nalet_katalog_items (id, type, title, sorttitle, parent_id, library_id, year, min_age, seasonnumber, episodenumber) VALUES
 		('m-seen',    'movie',   'Example Seen',           'a', NULL,       'films',      2001, 6,    NULL, NULL),
 		('m-seen-2',  'movie',   'Example Seen Again',     'b', NULL,       'films',      2002, 16,   NULL, NULL),
@@ -104,6 +105,12 @@ func libraryCatalog(t *testing.T, searched bool) (http.Handler, *authtest.Issuer
 		SELECT 'g-' || id, id, 'drama' FROM com_nalet_katalog_items`)
 	db.Exec(t, `INSERT INTO com_nalet_katalog_itemgenres (id, item_id, genre_id) VALUES ('g-secret', 'm-hidden', 'secret')`)
 	db.Exec(t, `INSERT INTO com_nalet_katalog_itemexternalids (id, item_id, source, externalid) VALUES ('x1', 'm-seen', 'tmdb', '4711')`)
+
+	db.Exec(t, `INSERT INTO com_nalet_katalog_collections (id, name, description) VALUES
+		('c-seen', 'Seen Set', 'Of films'), ('c-other', 'Hidden Set', 'Hidden text')`)
+	db.Exec(t, `INSERT INTO com_nalet_katalog_collectionitems (collection_id, item_id, position) VALUES
+		('c-seen', 'm-hidden', 1), ('c-seen', 'm-seen', 2), ('c-seen', 'm-seen-2', 3),
+		('c-other', 'm-hidden', 1), ('c-other', 's-hidden', 2), ('c-other', 'm-seen', 3)`)
 
 	iss := authtest.NewIssuer(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -194,6 +201,10 @@ var libraryRoutes = map[string]struct {
 		lists: []listed{{path: "", holds: "Hidden", seen: "Seen Again"}}},
 	"GET /api/v1/series/{id}/episodes": {hidden: []string{"s-hidden"}, served: "s-seen",
 		lists: []listed{{path: "", holds: "Seen Part", seen: "Seen Part"}}},
+	"GET /api/v1/collections": {lists: []listed{
+		{path: "", holds: "Hidden Set", seen: `"name":"Seen Set","count":2,`}}},
+	"GET /api/v1/collections/{id}": {hidden: []string{"c-other"}, served: "c-seen",
+		lists: []listed{{path: "", holds: "Example Hidden", seen: `"count":2,`}}},
 	"GET /api/v1/holdings": {refused: "?type=movie"},
 }
 

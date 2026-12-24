@@ -29,12 +29,7 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	if s == nil || s.Pool == nil {
 		return ListResult{}, ErrNoPool
 	}
-	if opts.Limit <= 0 || opts.Limit > 200 {
-		opts.Limit = 50
-	}
-	if opts.Offset < 0 {
-		opts.Offset = 0
-	}
+	opts.Limit, opts.Offset = pageOf(opts.Limit, opts.Offset)
 	// Most watched is asked of films and series alone (mostWatched).
 	if opts.Viewings != nil && opts.Type != "movie" && opts.Type != "series" {
 		opts.Viewings = nil
@@ -280,6 +275,15 @@ func (s *Store) ListItems(ctx context.Context, opts ListOpts) (ListResult, error
 	return ListResult{Items: items, Total: total, Limit: opts.Limit, Offset: opts.Offset, Watched: watchedTotal}, nil
 }
 
+// pageOf is the page a list answers for the limit and the offset asked: 50 when
+// no limit from 1 to 200 is, from the first when no offset is.
+func pageOf(limit, offset int) (int, int) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	return limit, max(offset, 0)
+}
+
 // ranked reports whether a list is a search ranked as /search ranks it: a
 // query among films, series or episodes, by relevance (no order of its own,
 // or title's, the default), with no filter.
@@ -478,6 +482,8 @@ type IncludeOpts struct {
 	Trailers  bool
 	Extras    bool
 	Segments  bool
+	// Collections are the collections the title is in (collections.go).
+	Collections bool
 }
 
 // ParseInclude turns the comma-separated `?include=genres,people,...`
@@ -498,6 +504,8 @@ func ParseInclude(raw string) IncludeOpts {
 			out.Extras = true
 		case "segments":
 			out.Segments = true
+		case "collections":
+			out.Collections = true
 		}
 	}
 	return out
@@ -609,6 +617,13 @@ func (s *Store) GetItemWithIncludes(ctx context.Context, id string, inc IncludeO
 			return Item{}, err
 		}
 		it.Segments = seg
+	}
+	if inc.Collections {
+		cs, err := s.listCollectionsFor(ctx, id)
+		if err != nil {
+			return Item{}, err
+		}
+		it.Collections = cs
 	}
 	return it, nil
 }

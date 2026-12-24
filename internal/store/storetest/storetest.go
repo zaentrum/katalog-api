@@ -10,8 +10,8 @@
 // them, column for column as katalog-manager creates them (lowercase, as
 // Postgres folded the CAP DDL). Migrate030, Migrate032, Migrate036, Migrate038,
 // Migrate039, Migrate040, Migrate045, Migrate046, Migrate049, Migrate054,
-// Migrate061 and Migrate069 bring the schema forward, so a test can prove a query works on a catalog
-// before and after a migration — the catalog is katalog-manager's, and it
+// Migrate061, Migrate069 and Migrate070 bring the schema forward, so a test can
+// prove a query works on a catalog before and after a migration — the catalog is katalog-manager's, and it
 // migrates while this service runs.
 package storetest
 
@@ -219,6 +219,14 @@ func (db *DB) Migrate061(t testing.TB) {
   id VARCHAR(32) NOT NULL PRIMARY KEY, name VARCHAR(60) NOT NULL, kind VARCHAR(10) NOT NULL, deletedat TIMESTAMPTZ)`)
 	db.Exec(t, `ALTER TABLE com_nalet_katalog_items ADD COLUMN IF NOT EXISTS library_id VARCHAR(32)`)
 	db.Exec(t, `CREATE INDEX IF NOT EXISTS idx_items_library ON com_nalet_katalog_items (library_id)`)
+}
+
+// Migrate070 adds what migration 070 adds that this service reads: the
+// collections, their titles in order and their pictures. What gives the items'
+// readers the new tables is left out, as Role's roles are granted by the test.
+func (db *DB) Migrate070(t testing.TB) {
+	t.Helper()
+	db.Exec(t, migration070)
 }
 
 func (db *DB) hasColumn(t testing.TB, table, column string) bool {
@@ -705,6 +713,43 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_people_search_aka ON com_nalet_katal
   USING gin (com_nalet_katalog_search_words(alsoknownas::text)) WHERE alsoknownas IS NOT NULL;
 --@index idx_itempeople_person
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_itempeople_person ON com_nalet_katalog_itempeople (person_id);
+`
+
+// migration070 is the tables of katalog-manager's 070_collections.sql that this
+// service reads, verbatim, with their constraints and indexes.
+const migration070 = `
+CREATE TABLE IF NOT EXISTS com_nalet_katalog_collections (
+  id VARCHAR(36) NOT NULL PRIMARY KEY,
+  name VARCHAR(120) NOT NULL CONSTRAINT collections_name CHECK (btrim(name) <> ''),
+  description VARCHAR(2000),
+  madeby VARCHAR(10) NOT NULL DEFAULT 'hand' CONSTRAINT collections_madeby CHECK (madeby IN ('catalog', 'hand')),
+  filmseries VARCHAR(120),
+  createdat TIMESTAMPTZ NOT NULL DEFAULT now(), createdby VARCHAR(255),
+  modifiedat TIMESTAMPTZ NOT NULL DEFAULT now(), modifiedby VARCHAR(255),
+  CONSTRAINT collections_of_catalog CHECK (madeby = 'hand' OR filmseries IS NOT NULL));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_collections_name ON com_nalet_katalog_collections
+  ((translate(lower(name COLLATE pg_catalog."und-x-icu"), 'ς', 'σ')));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_collections_filmseries ON com_nalet_katalog_collections (filmseries)
+  WHERE filmseries IS NOT NULL;
+CREATE TABLE IF NOT EXISTS com_nalet_katalog_collectionitems (
+  collection_id VARCHAR(36) NOT NULL
+    CONSTRAINT fk_collectionitems_collection REFERENCES com_nalet_katalog_collections (id) ON DELETE CASCADE,
+  item_id VARCHAR(36) NOT NULL
+    CONSTRAINT fk_collectionitems_item REFERENCES com_nalet_katalog_items (id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  PRIMARY KEY (collection_id, item_id));
+CREATE INDEX IF NOT EXISTS idx_collectionitems_item ON com_nalet_katalog_collectionitems (item_id);
+CREATE INDEX IF NOT EXISTS idx_collectionitems_order ON com_nalet_katalog_collectionitems
+  (collection_id, position, item_id);
+CREATE TABLE IF NOT EXISTS com_nalet_katalog_collectionartwork (
+  collection_id VARCHAR(36) NOT NULL
+    CONSTRAINT fk_collectionartwork_collection REFERENCES com_nalet_katalog_collections (id) ON DELETE CASCADE,
+  kind VARCHAR(20) NOT NULL CONSTRAINT collectionartwork_kind CHECK (kind IN ('poster', 'backdrop')),
+  contenttype VARCHAR(80) NOT NULL,
+  bytes BYTEA NOT NULL,
+  url VARCHAR(2048),
+  fetchedat TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (collection_id, kind));
 `
 
 // migration054 is katalog-manager's 054_picture_areas.sql, verbatim: the part

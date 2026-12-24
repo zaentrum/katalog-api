@@ -115,9 +115,13 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	api.Get("/people/{id}", items.Person)
 
 	// Single-item detail. `?include=` (genres, people, subtitles, trailers,
-	// extras, segments) folds the associations into one round-trip instead of
-	// N follow-ups.
+	// extras, segments, collections) folds the associations into one
+	// round-trip instead of N follow-ups.
 	api.Get("/items/{id}", items.Get)
+	// The catalog's collections, and one with its titles (change L.C14): each
+	// for the person who asks, of the titles they may be served alone.
+	api.Get("/collections", items.Collections)
+	api.Get("/collections/{id}", items.Collection)
 	// Series → episodes association. Returns an empty `items` list (not
 	// 404) when the series exists but has no episodes scanned yet.
 	api.Get("/series/{id}/episodes", items.SeriesEpisodes)

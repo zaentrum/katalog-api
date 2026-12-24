@@ -119,6 +119,37 @@ only reads. `features.most_watched` of `/healthz` says a server takes it.
 The whole list is ranked for every page: for films one join with what was sent,
 for series an aggregate over every episode as well.
 
+## Collections
+
+A collection is a set of films and series that belong together, in an order
+(katalog-manager's migration 070); katalog-manager keeps them.
+
+| Route | Answers |
+| --- | --- |
+| `GET /api/v1/collections` | a page (`limit`, `offset`) by name: `id`, `name`, `count`, `has_poster`, `has_backdrop`; `total` |
+| `GET /api/v1/collections/{id}` | the same of one, its `description`, and its titles in its order, `items`, each as a list answers it |
+| `GET /api/v1/items/{id}?include=collections` | `collections`, those the title is in, by name: `id`, `name`, `count`, `position` |
+
+- A person is given a collection only when they may be served two or more of
+  its titles, by the rating cap and the libraries that hold every other route
+  (the store's `capFilter`). `count`, `items` and `position`, the title's place,
+  are of those titles alone. Any other collection is as one there is not: in no
+  list and no total, and 404 by id.
+- `description` is omitted when there is none, and `collections` when the title
+  is in none.
+- The pictures are katalog-manager's, at `/api/artwork/collection/{id}/poster`
+  and `/backdrop`, under the same rule there.
+- An answer is made for each request, with no validator and nothing kept.
+- On a catalog without 070, or with a role that may not read its tables, the
+  list is empty, every id is 404 and no title has collections. 070 gives every
+  role that reads the items its tables.
+
+Each answer takes the same number of queries whatever it holds. Measured on a
+generated catalog of 100,000 titles and 2,500 collections, one of 501 titles
+(PostgreSQL 17 on a development machine), for a person with a rating cap and
+two of five libraries: a page of 50 collections in 42 ms, the largest
+collection in 47 ms, a title in 94 collections in 54 ms (23 ms without them).
+
 ## Credits and people
 
 - `GET /api/v1/items/{id}?include=people` lists a title's credits (`cast`):
@@ -440,8 +471,9 @@ Every item says the identities its title has outside the catalog, as
 enrichment found them (the catalog's base table
 `com_nalet_katalog_itemexternalids`): `externalIds`, for each source the
 catalog keeps an id of it in, keyed as stored, that id. The sources in use are
-`tmdb`, `tvdb` and `imdb` for a film or a series, and `tmdb-episode` for an
-episode.
+`tmdb`, `tvdb` and `imdb` for a film or a series, `tmdb-collection` for a film
+(the reference database's id of the series of films it belongs to, not the id
+of a [collection](#collections) here), and `tmdb-episode` for an episode.
 
 ```json
 {"id": "f001aeff-9c18-4183-b51b-51403af2515e", "type": "movie", "title": "A Film", "year": 2024,
@@ -611,7 +643,7 @@ The store and handler tests that need PostgreSQL are skipped unless
 `KATALOG_API_TEST_DATABASE_URL` names a database in which they may create
 and drop schemas and roles (each test makes its own schema, with the catalog
 tables before and after the migrations it reads: 030, 032, 036, 038, 039, 040,
-045, 046, 049 and 054). CI runs them against PostgreSQL 16. The search's golden
+045, 046, 049, 053, 054, 061, 069 and 070). CI runs them against PostgreSQL 16. The search's golden
 queries (`internal/store/search_test.go`) rank a fixture catalog as a viewer
 should see it.
 A throwaway server:

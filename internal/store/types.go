@@ -41,8 +41,9 @@ type Item struct {
 
 	// ExternalIDs are the identities the title has outside the catalog
 	// (externalids.go): for each source the catalog keeps an id of it in
-	// (tmdb, tvdb, imdb, an episode's tmdb-episode), keyed as stored, that
-	// id. Omitted when it keeps none, and while this role may not read them.
+	// (tmdb, tvdb, imdb, a film's tmdb-collection, an episode's
+	// tmdb-episode), keyed as stored, that id. Omitted when it keeps none, and
+	// while this role may not read them.
 	ExternalIDs map[string]string `json:"externalIds,omitempty"`
 
 	// MinAge is the age a viewer must be to be served the item: an admin's
@@ -70,6 +71,9 @@ type Item struct {
 	Trailers []Trailer   `json:"trailers,omitempty"`
 	Extras   []Extra     `json:"extras,omitempty"`
 	Segments *SegSummary `json:"segments,omitempty"`
+	// Collections are the collections the title is in that the person asking
+	// is given, by name (collections.go); omitted when there are none.
+	Collections []ItemCollection `json:"collections,omitempty"`
 
 	// AddedAt is when the catalog got the item (items.createdat, stored in
 	// UTC). Set on a series' episode list alone (6.C27), and omitted where
