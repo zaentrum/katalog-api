@@ -394,6 +394,28 @@ com_nalet_katalog_currentpictureareas TO <role>`; 054 grants
 `cloud_katalog_ro`, and the view reads the table beneath it as its owner):
 until then, and on a catalog without 054, the answers leave `pictureArea` out.
 
+### Files by name
+
+The paths in these answers (`dir`, `path`, `styledPath`) are full paths in
+katalog-manager's container. A service that mounts a volume elsewhere asks for
+names with the header `Zaentrum-File-Names: 1`: a file is then its volume and the
+path on it, `media:/movies/f0/…`, and the answer carries the same header. This
+service mounts nothing; it reads where katalog-manager has each volume in the
+statement that reads the path (katalog-manager's migration 083,
+`com_nalet_katalog_volumes`).
+
+| The catalog | Asked with the header |
+| --- | --- |
+| has the line of each file's volume | names, and the header |
+| has no such table or no lines; or the role may not read it | full paths, and no header |
+| has lines, and a file of the answer has no name: it lies on none of their volumes, or its name on the disk is no UTF-8 | full paths for the whole answer, and no header; the log says the route and the id once |
+
+An answer without the header, or from an older version, has full paths. An answer
+to a request without the header is what it always was. 083 gives the table to
+whoever may read the titles; else `GRANT SELECT ON com_nalet_katalog_volumes TO
+<role>`. When the table goes while this service runs, the answer is read once
+more, without it.
+
 ## Styled subtitles and fonts
 
 A styled subtitle (an ASS or an SSA script) is packaged as every subtitle is,
@@ -621,7 +643,8 @@ runs, so the two can roll out in either order. A column or table a migration
 adds is read once the catalog has it and the role may SELECT it; until then
 the field it fills is omitted from the response. A column found is
 remembered; one missing is looked for again on the next request, so a
-migration is picked up without a restart.
+migration is picked up without a restart. A statement that is refused because a
+table is gone or may not be read any more has all of them looked for again.
 
 ## Local development
 
@@ -650,7 +673,7 @@ The store and handler tests that need PostgreSQL are skipped unless
 `KATALOG_API_TEST_DATABASE_URL` names a database in which they may create
 and drop schemas and roles (each test makes its own schema, with the catalog
 tables before and after the migrations it reads: 030, 032, 036, 038, 039, 040,
-045, 046, 049, 053, 054, 061, 069 and 070). CI runs them against PostgreSQL 16. The search's golden
+045, 046, 049, 053, 054, 061, 069, 070 and 083). CI runs them against PostgreSQL 16. The search's golden
 queries (`internal/store/search_test.go`) rank a fixture catalog as a viewer
 should see it.
 A throwaway server:

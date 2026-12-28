@@ -207,13 +207,17 @@ func (s *Store) Playback(ctx context.Context, itemID string) (Playback, error) {
 		of = "COALESCE(" + holder + ", i.id)"
 	}
 	p := Playback{Previous: []PackageRef{}}
-	var coveredBy, origPath, origSource, pkgPath, pkgVersion *string
+	places, err := s.placesSQL(ctx)
+	if err != nil {
+		return Playback{}, err
+	}
+	var coveredBy, origPath, origSource, pkgPath, pkgVersion, at *string
 	// The original is the item's primary asset, marked primary and of kind
 	// primary (a row without a kind is one); its packaged asset is the one
 	// katalog-manager writes when it records the item's package (it keeps
 	// one).
 	err = s.Pool.QueryRow(ctx, `
-		SELECT i.id, i.type, `+holder+`, o.path, o.sourceid, k.path, k.versionid
+		SELECT i.id, i.type, `+holder+`, o.path, o.sourceid, k.path, k.versionid, `+places+`
 		FROM com_nalet_katalog_items i
 		LEFT JOIN LATERAL (
 			SELECT a.path, `+col("sourceid")+` AS sourceid
@@ -227,9 +231,12 @@ func (s *Store) Playback(ctx context.Context, itemID string) (Playback, error) {
 			WHERE a.item_id = `+of+` AND a.kind = 'packaged'
 			ORDER BY a.path LIMIT 1
 		) k ON true
-		WHERE i.id = $1`, itemID).Scan(&p.ItemID, &p.Type, &coveredBy, &origPath, &origSource, &pkgPath, &pkgVersion)
+		WHERE i.id = $1`, itemID).Scan(&p.ItemID, &p.Type, &coveredBy, &origPath, &origSource, &pkgPath, &pkgVersion, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Playback{}, ErrNotFound
+	}
+	if err == nil {
+		err = readPlaces(ctx, at)
 	}
 	if err != nil {
 		return Playback{}, fmt.Errorf("playback of %s: %w", itemID, err)
@@ -272,8 +279,12 @@ func (s *Store) versionsOf(ctx context.Context, p *Playback) error {
 	if !all(has, versionColumns...) {
 		return nil
 	}
+	places, err := s.placesSQL(ctx)
+	if err != nil {
+		return err
+	}
 	rows, err := s.Pool.Query(ctx, `
-		SELECT id, dir, state = 'complete', completedat
+		SELECT id, dir, state = 'complete', completedat, `+places+`
 		FROM com_nalet_katalog_itemversions
 		WHERE item_id = $1 AND dir IS NOT NULL
 		  AND (state = 'complete' OR (state = 'superseded' AND removedat IS NULL))
@@ -288,8 +299,12 @@ func (s *Store) versionsOf(ctx context.Context, p *Playback) error {
 			id, dir   string
 			complete  bool
 			completed *time.Time
+			at        *string
 		)
-		if err := rows.Scan(&id, &dir, &complete, &completed); err != nil {
+		if err := rows.Scan(&id, &dir, &complete, &completed, &at); err != nil {
+			return err
+		}
+		if err := readPlaces(ctx, at); err != nil {
 			return err
 		}
 		ref := PackageRef{VersionID: &id, Dir: dir, Record: recordPackage}
@@ -360,17 +375,24 @@ func (s *Store) ExtraPlayback(ctx context.Context, extraID string) (ExtraPlaybac
 	if has["packageid"] {
 		packageID = "packageid"
 	}
+	places, err := s.placesSQL(ctx)
+	if err != nil {
+		return ExtraPlayback{}, err
+	}
 	var (
-		x   ExtraPlayback
-		pid *string
+		x       ExtraPlayback
+		pid, at *string
 	)
 	err = s.Pool.QueryRow(ctx, `
-		SELECT id, item_id, packagepath, packagedat, `+packageID+`
+		SELECT id, item_id, packagepath, packagedat, `+packageID+`, `+places+`
 		FROM com_nalet_katalog_itemextras
 		WHERE id = $1 AND packagedat IS NOT NULL AND removedat IS NULL AND packagepath IS NOT NULL`,
-		extraID).Scan(&x.ExtraID, &x.ItemID, &x.Dir, &x.PackagedAt, &pid)
+		extraID).Scan(&x.ExtraID, &x.ItemID, &x.Dir, &x.PackagedAt, &pid, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ExtraPlayback{}, ErrNotFound
+	}
+	if err == nil {
+		err = readPlaces(ctx, at)
 	}
 	if err != nil {
 		return ExtraPlayback{}, fmt.Errorf("playback of extra %s: %w", extraID, err)

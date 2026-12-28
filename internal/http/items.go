@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -67,11 +68,7 @@ func (h *ItemsHandler) Get(w http.ResponseWriter, r *http.Request) {
 // cloud_katalog_ro Postgres role.
 func (h *ItemsHandler) Asset(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	a, err := h.Store.PrimaryAsset(r.Context(), id)
-	if writeStoreErr(w, r, "primary asset", err) {
-		return
-	}
-	writeJSON(w, http.StatusOK, a)
+	answerFile(w, r, "primary asset", func(ctx context.Context) (store.Asset, error) { return h.Store.PrimaryAsset(ctx, id) }, assetFiles)
 }
 
 // SubtitleAsset resolves a sidecar subtitle id → on-disk path + format
@@ -80,11 +77,9 @@ func (h *ItemsHandler) Asset(w http.ResponseWriter, r *http.Request) {
 // the packages PVC without doing Postgres themselves.
 func (h *ItemsHandler) SubtitleAsset(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	a, err := h.Store.SubtitleAsset(r.Context(), id)
-	if writeStoreErr(w, r, "subtitle asset", err) {
-		return
-	}
-	writeJSON(w, http.StatusOK, a)
+	answerFile(w, r, "subtitle asset", func(ctx context.Context) (store.SubtitleAssetInfo, error) {
+		return h.Store.SubtitleAsset(ctx, id)
+	}, subtitleFiles)
 }
 
 // FontAsset resolves a font id (from the item detail's fonts[]) → its file
@@ -93,11 +88,7 @@ func (h *ItemsHandler) SubtitleAsset(w http.ResponseWriter, r *http.Request) {
 // themselves.
 func (h *ItemsHandler) FontAsset(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	a, err := h.Store.FontAsset(r.Context(), id)
-	if writeStoreErr(w, r, "font asset", err) {
-		return
-	}
-	writeJSON(w, http.StatusOK, a)
+	answerFile(w, r, "font asset", func(ctx context.Context) (store.FontAssetInfo, error) { return h.Store.FontAsset(ctx, id) }, fontFiles)
 }
 
 // Genres returns the catalogue-wide genre name list, alphabetically sorted.

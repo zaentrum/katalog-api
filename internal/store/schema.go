@@ -2,10 +2,12 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // The catalog's tables belong to katalog-manager, which migrates them while
@@ -15,14 +17,40 @@ import (
 // response — a query never names what is not there, which would fail every
 // request in that window.
 //
-// catalogColumns remembers the columns it has found. Migrations only add, so a
-// column found stays found and is not looked up again. A column not found is
-// not remembered: the next request looks again, so the service starts reading
-// it as soon as the migration has run, without a restart.
+// catalogColumns remembers the columns it has found, so that they are not looked
+// up again. A column not found is not remembered: the next request looks again,
+// so the service starts reading it as soon as the migration has run, without a
+// restart. A column found may go again, when a migration is taken back or the
+// role loses its right to it: a statement that says so (Outdated) has every
+// column forgotten (TraceQueryEnd), and the next read looks again.
 type catalogColumns struct {
 	mu      sync.Mutex
 	found   map[string]bool // "table.column"
 	lookups int             // catalog lookups made, for the tests
+}
+
+// Outdated reports whether err says that a table is not there, or that the role
+// may not read it: what the store had learnt of the catalog holds no more, and a
+// read that failed so is worth one more.
+func Outdated(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (pe.Code == "42P01" || pe.Code == "42501") // undefined_table, insufficient_privilege
+}
+
+// TraceQueryStart is of pgx.QueryTracer, which every connection of New's pool has.
+func (c *catalogColumns) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+// TraceQueryEnd forgets the columns found when the statement says that one of them
+// is gone.
+func (c *catalogColumns) TraceQueryEnd(_ context.Context, _ *pgx.Conn, end pgx.TraceQueryEndData) {
+	if !Outdated(end.Err) {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.found = nil
 }
 
 // readableColumnsSQL selects which of the named columns of a table this

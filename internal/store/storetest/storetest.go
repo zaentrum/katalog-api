@@ -10,8 +10,8 @@
 // them, column for column as katalog-manager creates them (lowercase, as
 // Postgres folded the CAP DDL). Migrate030, Migrate032, Migrate036, Migrate038,
 // Migrate039, Migrate040, Migrate045, Migrate046, Migrate049, Migrate054,
-// Migrate061, Migrate069 and Migrate070 bring the schema forward, so a test can
-// prove a query works on a catalog before and after a migration — the catalog is katalog-manager's, and it
+// Migrate061, Migrate069, Migrate070 and Migrate083 bring the schema forward, so a
+// test can prove a query works on a catalog before and after a migration — the catalog is katalog-manager's, and it
 // migrates while this service runs.
 package storetest
 
@@ -227,6 +227,17 @@ func (db *DB) Migrate061(t testing.TB) {
 func (db *DB) Migrate070(t testing.TB) {
 	t.Helper()
 	db.Exec(t, migration070)
+}
+
+// Migrate083 adds what migration 083 adds: where katalog-manager has each volume
+// mounted, a line each, which it writes at its start. What gives the items'
+// readers the table is left out, as Role's roles are granted by the test.
+func (db *DB) Migrate083(t testing.TB) {
+	t.Helper()
+	db.Exec(t, `CREATE TABLE IF NOT EXISTS com_nalet_katalog_volumes (
+  name  VARCHAR(30)   NOT NULL PRIMARY KEY,
+  place VARCHAR(2048) NOT NULL CONSTRAINT uq_volumes_place UNIQUE,
+  since TIMESTAMPTZ   NOT NULL DEFAULT now())`)
 }
 
 func (db *DB) hasColumn(t testing.TB, table, column string) bool {

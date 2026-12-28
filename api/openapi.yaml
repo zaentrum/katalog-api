@@ -463,9 +463,13 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/FileNames"
       responses:
         "200":
           description: Where the item plays from
+          headers:
+            Zaentrum-File-Names:
+              $ref: "#/components/headers/FileNames"
           content:
             application/json:
               schema:
@@ -488,9 +492,13 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/FileNames"
       responses:
         "200":
           description: Where the extra plays from
+          headers:
+            Zaentrum-File-Names:
+              $ref: "#/components/headers/FileNames"
           content:
             application/json:
               schema:
@@ -716,7 +724,28 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  headers:
+    FileNames:
+      description: >
+        1 where the files of the answer are names. Absent where they are full
+        paths, and from a server that does not know the header.
+      schema:
+        type: string
+        enum: ["1"]
   parameters:
+    FileNames:
+      in: header
+      name: Zaentrum-File-Names
+      description: >
+        1 asks for each file (dir, path) by its volume and the path on it,
+        media:/movies/f0/..., where it is otherwise the full path in
+        katalog-manager's container. The answer carries the header when it has
+        names; it has full paths and no header on a catalog that does not keep
+        where its volumes are mounted (katalog-manager's migration 083), and
+        where one of its files lies on none of them or has no name otherwise.
+      schema:
+        type: string
+        enum: ["1"]
     MaxRating:
       in: query
       name: max_rating

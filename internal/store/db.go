@@ -47,11 +47,16 @@ func New(ctx context.Context, url string) (*Store, error) {
 		slog.Warn("KATALOG_API_PG_URL not set; running with no DB pool (scaffold mode)")
 		return &Store{}, nil
 	}
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
 	}
-	return &Store{Pool: pool}, nil
+	s := &Store{}
+	cfg.ConnConfig.Tracer = &s.schema // forgets the columns that are gone
+	if s.Pool, err = pgxpool.NewWithConfig(ctx, cfg); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 // Close releases the underlying pool, if any.
@@ -101,15 +106,23 @@ func (s *Store) SubtitleAsset(ctx context.Context, subID string) (SubtitleAssetI
 	if all(has, "styledpath", "styledformat") {
 		styled = `COALESCE(styledpath, ''), COALESCE(styledformat, '')`
 	}
+	places, err := s.placesSQL(ctx)
+	if err != nil {
+		return SubtitleAssetInfo{}, err
+	}
 	var a SubtitleAssetInfo
+	var at *string
 	err = s.Pool.QueryRow(ctx,
-		`SELECT item_id, path, COALESCE(format,''), COALESCE(lang,''), `+styled+`
+		`SELECT item_id, path, COALESCE(format,''), COALESCE(lang,''), `+styled+`, `+places+`
 		 FROM com_nalet_katalog_subtitleassets
-		 WHERE id = $1`, subID).Scan(&a.ItemID, &a.Path, &a.Format, &a.Lang, &a.StyledPath, &a.StyledFormat)
+		 WHERE id = $1`, subID).Scan(&a.ItemID, &a.Path, &a.Format, &a.Lang, &a.StyledPath, &a.StyledFormat, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SubtitleAssetInfo{}, ErrNotFound
 	}
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	return a, readPlaces(ctx, at)
 }
 
 // FontAssetInfo is a font file of a package as the stream services serve it:
@@ -138,13 +151,21 @@ func (s *Store) FontAsset(ctx context.Context, fontID string) (FontAssetInfo, er
 	if !all(has, fontColumns...) {
 		return FontAssetInfo{}, ErrNotFound
 	}
+	places, err := s.placesSQL(ctx)
+	if err != nil {
+		return FontAssetInfo{}, err
+	}
 	var a FontAssetInfo
-	err = s.Pool.QueryRow(ctx, `SELECT item_id, path, COALESCE(format, '')
-		FROM com_nalet_katalog_fontassets WHERE id = $1`, fontID).Scan(&a.ItemID, &a.Path, &a.Format)
+	var at *string
+	err = s.Pool.QueryRow(ctx, `SELECT item_id, path, COALESCE(format, ''), `+places+`
+		FROM com_nalet_katalog_fontassets WHERE id = $1`, fontID).Scan(&a.ItemID, &a.Path, &a.Format, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return FontAssetInfo{}, ErrNotFound
 	}
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	return a, readPlaces(ctx, at)
 }
 
 // PrimaryAsset returns the primary playback asset for an item: the file it was
@@ -163,24 +184,32 @@ func (s *Store) PrimaryAsset(ctx context.Context, itemID string) (Asset, error) 
 	if err != nil {
 		return Asset{}, err
 	}
+	places, err := s.placesSQL(ctx)
+	if err != nil {
+		return Asset{}, err
+	}
 	of := holderOf(covering, "$1")
 	var a Asset
+	var at *string
 	err = s.Pool.QueryRow(ctx,
-		`SELECT path, isprimary FROM com_nalet_katalog_playbackassets
+		`SELECT path, isprimary, `+places+` FROM com_nalet_katalog_playbackassets
 		 WHERE item_id = `+of+` AND isprimary = true AND COALESCE(kind, 'primary') = 'primary' LIMIT 1`,
-		itemID).Scan(&a.Path, &a.IsPrimary)
+		itemID).Scan(&a.Path, &a.IsPrimary, &at)
 	if err == nil {
-		return a, nil
+		return a, readPlaces(ctx, at)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Asset{}, err
 	}
 	err = s.Pool.QueryRow(ctx,
-		`SELECT path, isprimary FROM com_nalet_katalog_playbackassets
+		`SELECT path, isprimary, `+places+` FROM com_nalet_katalog_playbackassets
 		 WHERE item_id = `+of+` AND COALESCE(kind, 'primary') = 'primary' ORDER BY path LIMIT 1`,
-		itemID).Scan(&a.Path, &a.IsPrimary)
+		itemID).Scan(&a.Path, &a.IsPrimary, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Asset{}, ErrNotFound
 	}
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	return a, readPlaces(ctx, at)
 }

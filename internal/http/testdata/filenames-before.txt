@@ -1,0 +1,52 @@
+> /api/v1/items/none/playback
+< 404 map[Content-Type:[text/plain; charset=utf-8] X-Content-Type-Options:[nosniff]]
+not found
+
+> /api/v1/items/none/asset
+< 404 map[Content-Type:[text/plain; charset=utf-8] X-Content-Type-Options:[nosniff]]
+not found
+
+> /api/v1/subtitles/none/asset
+< 404 map[Content-Type:[text/plain; charset=utf-8] X-Content-Type-Options:[nosniff]]
+not found
+
+> /api/v1/fonts/none/asset
+< 404 map[Content-Type:[text/plain; charset=utf-8] X-Content-Type-Options:[nosniff]]
+not found
+
+> /api/v1/extras/none/playback
+< 404 map[Content-Type:[text/plain; charset=utf-8] X-Content-Type-Options:[nosniff]]
+not found
+
+> /api/v1/items/f001aeff-9c18-4183-b51b-51403af2515e/playback
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"itemId":"f001aeff-9c18-4183-b51b-51403af2515e","type":"movie","package":{"versionId":"9a2e4f60-1b2c-4d3e-8f4a-5b6c7d8e9f00","dir":"/var/lib/katalog/movies/f0/f001aeff-9c18-4183-b51b-51403af2515e/versions/9a2e4f60-1b2c-4d3e-8f4a-5b6c7d8e9f00","record":"package.json","completedAt":"2026-10-06T09:00:00Z"},"previous":[{"versionId":"77c1d2e3-f405-4a6b-9c8d-0e1f2a3b4c5d","dir":"/var/lib/katalog/movies/f0/f001aeff-9c18-4183-b51b-51403af2515e/versions/77c1d2e3-f405-4a6b-9c8d-0e1f2a3b4c5d","record":"package.json"}],"original":{"path":"/var/lib/katalog-volumes/fast/.work/incoming/A Film: the Ünd (2010).mkv","sourceId":"s1"}}
+
+> /api/v1/items/ea886f9b-0d06-4f0f-babb-d2a1162f9b01/playback
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"itemId":"ea886f9b-0d06-4f0f-babb-d2a1162f9b01","type":"movie","package":{"versionId":null,"dir":"/var/lib/katalog/packages/movies/ea/ea886f9b-0d06-4f0f-babb-d2a1162f9b01","record":"manifest.json"},"previous":[],"original":null}
+
+> /api/v1/extras/2b7c9e10-3d4f-4a5b-8c6d-7e8f9a0b1c2d/playback
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"extraId":"2b7c9e10-3d4f-4a5b-8c6d-7e8f9a0b1c2d","itemId":"f001aeff-9c18-4183-b51b-51403af2515e","dir":"/var/lib/katalog/movies/f0/f001aeff-9c18-4183-b51b-51403af2515e/extras/2b7c9e10-3d4f-4a5b-8c6d-7e8f9a0b1c2d","record":"package.json","packagedAt":"2026-10-06T11:00:00Z"}
+
+> /api/v1/items/f001aeff-9c18-4183-b51b-51403af2515e/asset
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"path":"/var/lib/katalog-volumes/fast/.work/incoming/A Film: the Ünd (2010).mkv","isPrimary":true}
+
+> /api/v1/items/ea886f9b-0d06-4f0f-babb-d2a1162f9b01/asset
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"path":"/var/lib/katalog/media/An Old Film (1950).mkv","isPrimary":false}
+
+> /api/v1/subtitles/s1/asset
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"itemId":"f001aeff-9c18-4183-b51b-51403af2515e","path":"/var/lib/katalog/movies/f0/f001aeff-9c18-4183-b51b-51403af2515e/versions/9a2e4f60-1b2c-4d3e-8f4a-5b6c7d8e9f00/subs/0.vtt","format":"webvtt","lang":"en","styledPath":"/var/lib/katalog/movies/f0/f001aeff-9c18-4183-b51b-51403af2515e/versions/9a2e4f60-1b2c-4d3e-8f4a-5b6c7d8e9f00/subs/0.ass","styledFormat":"ass"}
+
+> /api/v1/subtitles/s2/asset
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"itemId":"f001aeff-9c18-4183-b51b-51403af2515e","path":"/var/lib/katalog/movies/f0/f001aeff-9c18-4183-b51b-51403af2515e/versions/9a2e4f60-1b2c-4d3e-8f4a-5b6c7d8e9f00/subs/1.vtt","format":"webvtt","lang":"de"}
+
+> /api/v1/fonts/f1/asset
+< 200 map[Content-Type:[application/json; charset=utf-8]]
+{"itemId":"f001aeff-9c18-4183-b51b-51403af2515e","path":"/var/lib/katalog/movies/f0/f001aeff-9c18-4183-b51b-51403af2515e/versions/9a2e4f60-1b2c-4d3e-8f4a-5b6c7d8e9f00/subs/fonts/0.ttf","format":"ttf"}
+
