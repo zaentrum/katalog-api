@@ -79,13 +79,15 @@ func TestKC52ATitleSaysWhichMatchItHas(t *testing.T) {
 	want("before the second grant", nil)
 	db.Exec(t, `GRANT SELECT ON com_nalet_katalog_matchanswers TO `+role)
 
-	const none = `{"revision":0,"answered":null,"at":null}`
-	want("without a match", map[string]string{"m1": none, "m2": none, "s1": none, "e1": none, "e2": none, "listed e1": none, "listed e2": none})
+	of := func(owner, rest string) string { return `{"of":"` + owner + `",` + rest + `}` }
+	const none = `"revision":0,"answered":null,"at":null`
+	ofShow := of("s1", none)
+	want("without a match", map[string]string{"m1": of("m1", none), "m2": of("m2", none), "s1": ofShow, "e1": ofShow, "e2": ofShow, "listed e1": ofShow, "listed e2": ofShow})
 
 	db.Exec(t, `INSERT INTO com_nalet_katalog_matches (item_id, tmdbid, revision, described) VALUES
 		('m1', '7', 3, NULL), ('m2', NULL, 2, '2026-01-02 03:04:05.123456+01'), ('s1', '8', 4, NULL)`)
-	three, four := `{"revision":3,"answered":null,"at":null}`, `{"revision":4,"answered":null,"at":null}`
-	byHand := `{"revision":2,"answered":"corrected","at":"2026-01-02T02:04:05.123456Z"}`
+	three, four := of("m1", `"revision":3,"answered":null,"at":null`), of("s1", `"revision":4,"answered":null,"at":null`)
+	byHand := of("m2", `"revision":2,"answered":"corrected","at":"2026-01-02T02:04:05.123456Z"`)
 	want("with a match", map[string]string{"m1": three, "m2": byHand, "s1": four, "e1": four, "e2": four, "listed e1": four, "listed e2": four})
 
 	// An answer is of its title alone, and stands whatever files the title has
@@ -93,12 +95,37 @@ func TestKC52ATitleSaysWhichMatchItHas(t *testing.T) {
 	db.Exec(t, `INSERT INTO com_nalet_katalog_matchanswers (item_id, answer, answeredat, owner, revision, files) VALUES
 		('m1', 'RIGHT', '2026-02-02 03:04:05+00', 'm1', 1, '["gone"]'), ('m2', 'RIGHT', '2026-01-01 00:00:00+00', 'm2', 1, '[]'),
 		('e2', 'PART', '2026-02-03 03:04:05.5+00', 's1', 4, '[]')`)
-	part := `{"revision":4,"answered":"checked","at":"2026-02-03T03:04:05.5Z"}`
-	want("answered", map[string]string{"m1": `{"revision":3,"answered":"checked","at":"2026-02-02T03:04:05Z"}`, "m2": byHand,
+	part := of("s1", `"revision":4,"answered":"checked","at":"2026-02-03T03:04:05.5Z"`)
+	want("answered", map[string]string{"m1": of("m1", `"revision":3,"answered":"checked","at":"2026-02-02T03:04:05Z"`), "m2": byHand,
 		"s1": four, "e1": four, "e2": part, "listed e1": four, "listed e2": part})
 	db.Exec(t, `UPDATE com_nalet_katalog_matchanswers SET answeredat = '2026-03-01 00:00:00+00' WHERE item_id = 'm2'`)
-	if got := matchesOf(t, r)["m2"]; got != `{"revision":2,"answered":"checked","at":"2026-03-01T00:00:00Z"}` {
+	if got := matchesOf(t, r)["m2"]; got != of("m2", `"revision":2,"answered":"checked","at":"2026-03-01T00:00:00Z"`) {
 		t.Errorf("answered after it was described by hand: %s", got)
+	}
+}
+
+// K.C52: an episode under another series says that one's match, though the
+// revision is the same, and one of no series that it has none.
+func TestKC52AnEpisodeUnderAnotherSeriesSaysAnotherMatch(t *testing.T) {
+	db := storetest.Open(t)
+	db.Migrate094(t)
+	db.Exec(t, `INSERT INTO com_nalet_katalog_items (id, type, title, parent_id, seasonnumber, episodenumber) VALUES
+		('s1', 'series', 'A Show', NULL, NULL, NULL), ('s2', 'series', 'Another Show', NULL, NULL, NULL), ('e1', 'episode', 'Pilot', 's1', 1, 1)`)
+	db.Exec(t, `INSERT INTO com_nalet_katalog_matches (item_id, tmdbid, revision) VALUES ('s1', '8', 1), ('s2', '9', 1)`)
+	hd := &ItemsHandler{Store: &store.Store{Pool: db.Pool}}
+	r := chi.NewRouter()
+	r.Get("/items/{id}", hd.Get)
+	for _, c := range []struct{ under, of, revision string }{{"'s1'", "s1", "1"}, {"'s2'", "s2", "1"}, {"NULL", "", "0"}} {
+		db.Exec(t, `UPDATE com_nalet_katalog_items SET parent_id = `+c.under+` WHERE id = 'e1'`)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/items/e1", nil))
+		var it struct{ Match json.RawMessage }
+		if err := json.Unmarshal(w.Body.Bytes(), &it); err != nil {
+			t.Fatal(err)
+		}
+		if want := `{"of":"` + c.of + `","revision":` + c.revision + `,"answered":null,"at":null}`; string(it.Match) != want {
+			t.Errorf("under %s: %s, want %s", c.under, it.Match, want)
+		}
 	}
 }
 

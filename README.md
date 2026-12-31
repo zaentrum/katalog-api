@@ -253,14 +253,16 @@ It says which match it has, too, and so does each of a series' episodes
 title's own last answer by an admin.
 
 ```json
-{ "revision": 3, "answered": "checked", "at": "2026-01-02T03:04:05.123456Z" }
+{ "of": "6a1f…", "revision": 3, "answered": "checked", "at": "2026-01-02T03:04:05.123456Z" }
 ```
 
+`of` is whose match it is: the title's own id, an episode's series', `""` for an
+episode of no series; an episode that comes to another series has another match.
 `revision` rises with each new match. `answered` is `checked` after an answer that
 the match is right or that the file is a part of it, `corrected` for a title
-described by hand, else null, as is `at` then. chino-api tells with `revision` and
-`at` whether what somebody said of a title is still of the match it has;
-katalog-manager compares the same two (`katalog_match_said` there and
+described by hand, else null, as is `at` then. chino-api tells with `of`, `revision`
+and `at` whether what somebody said of a title is still of the match it has;
+katalog-manager compares the same three (`katalog_match_said` there and
 `internal/store/match.go` here are changed together). It is omitted without
 katalog-manager's migrations 090, 093 and 094 or the right to read their tables.
 On a search's titles `match` is the tier instead. `features.match` of `/healthz`

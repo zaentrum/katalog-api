@@ -14,6 +14,9 @@ import (
 // whether somebody's "this is the wrong movie" is still of this match. It names
 // neither the match nor who answered.
 type TitleMatch struct {
+	// Of is whose match it is: the title's own id, an episode's series', "" for an
+	// episode of no series. Two series' matches can have the same revision.
+	Of string `json:"of"`
 	// Revision rises with each new match; 0 for a title that never had one.
 	Revision int `json:"revision"`
 	// Answered is "checked" after an answer that the match is right, or that the
@@ -55,25 +58,26 @@ func (s *Store) withMatch(ctx context.Context, items []Item) error {
 		ids[i] = items[i].ID
 	}
 	rows, err := s.Pool.Query(ctx, `
-		SELECT i.id, COALESCE(m.revision, 0), GREATEST(a.answeredat, m.described),
+		SELECT i.id, COALESCE(o.id, ''), COALESCE(m.revision, 0), GREATEST(a.answeredat, m.described),
 			COALESCE(m.described >= a.answeredat, m.described IS NOT NULL)
 		FROM com_nalet_katalog_items i
 		LEFT JOIN com_nalet_katalog_items p ON p.id = i.parent_id
 		LEFT JOIN com_nalet_katalog_items g ON g.id = p.parent_id
-		LEFT JOIN `+matchesTable+` m ON m.item_id = CASE WHEN i.type <> 'episode' THEN i.id
-			WHEN p.type = 'series' THEN p.id WHEN g.type = 'series' THEN g.id END
+		CROSS JOIN LATERAL (SELECT CASE WHEN i.type <> 'episode' THEN i.id
+			WHEN p.type = 'series' THEN p.id WHEN g.type = 'series' THEN g.id END AS id) o
+		LEFT JOIN `+matchesTable+` m ON m.item_id = o.id
 		LEFT JOIN `+matchAnswersTable+` a ON a.item_id = i.id
 		WHERE i.id = ANY($1::text[]) AND i.type IN ('movie', 'series', 'episode')`, ids)
 	if err != nil {
 		return fmt.Errorf("the match of %d items: %w", len(ids), err)
 	}
 	byItem := map[string]*TitleMatch{}
-	var id string
+	var id, of string
 	var revision int
 	var at *time.Time
 	var byHand bool
-	if _, err := pgx.ForEachRow(rows, []any{&id, &revision, &at, &byHand}, func() error {
-		m := &TitleMatch{Revision: revision}
+	if _, err := pgx.ForEachRow(rows, []any{&id, &of, &revision, &at, &byHand}, func() error {
+		m := &TitleMatch{Of: of, Revision: revision}
 		if at != nil {
 			utc, answered := at.UTC(), "checked"
 			if byHand {

@@ -972,13 +972,19 @@ components:
               type: boolean
     TitleMatch:
       type: object
-      required: [revision, answered, at]
+      required: [of, revision, answered, at]
       description: >
         Which match a movie, a series or an episode has, an episode's its
         series', and what an admin last answered to it. Omitted for any other
         item, by a catalog without katalog-manager's migrations 090, 093 and
         094, and while the role may not read them.
       properties:
+        of:
+          type: string
+          description: >
+            Whose match it is: the title's own id, an episode's series', empty
+            for an episode of no series. Under another series an episode has
+            another match, with whatever revision.
         revision:
           type: integer
           minimum: 0
