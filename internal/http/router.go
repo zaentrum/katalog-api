@@ -26,11 +26,12 @@ func NewRouter(cfg config.Config, st *store.Store, verifier *auth.Verifier) (htt
 	// for a service that offers it on: chino-api reads it here, without a
 	// bearer. browse_filters: the lists take genre more than once and
 	// title_contains (change 5.C1). most_watched: /movies and /series take a
-	// POST that orders them by the viewings it sends (change 5.C23).
+	// POST that orders them by the viewings it sends (change 5.C23). match: a
+	// title and a series' episodes say which match they have (change K.C52).
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"status":   "ok",
-			"features": map[string]bool{"browse_filters": true, "most_watched": true},
+			"features": map[string]bool{"browse_filters": true, "most_watched": true, "match": true},
 		})
 	})
 	r.Handle("/metrics", promhttp.Handler())

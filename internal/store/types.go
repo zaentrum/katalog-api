@@ -98,6 +98,9 @@ type Item struct {
 	// series' other name), similar (a typo) or plot. An episode is ranked
 	// after every film and series its match would put it beside.
 	Match string `json:"match,omitempty"`
+	// TitleMatch is set on a title asked for by id and on a series' episodes
+	// (match.go), which are no search's: there the handler sends it as match.
+	TitleMatch *TitleMatch `json:"-"`
 	// Series is set on an episode a search found: its series, and whether
 	// the series matched the query by its own title in the same search.
 	Series *SearchSeries `json:"series,omitempty"`

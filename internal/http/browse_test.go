@@ -102,4 +102,7 @@ func Test5C1HealthzSaysBrowseFilters(t *testing.T) {
 	if w.Code != http.StatusOK || body.Status != "ok" || !body.Features["browse_filters"] {
 		t.Errorf("%d %q, want status ok and features.browse_filters", w.Code, w.Body)
 	}
+	if !body.Features["match"] { // K.C52
+		t.Errorf("%q, want features.match", w.Body)
+	}
 }

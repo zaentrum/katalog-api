@@ -49,6 +49,14 @@ func (h *ItemsHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// titleItem is an item that is no search's: its match is which one the title has
+// and what an admin answered to it (store.TitleMatch), where a search's says how
+// the title matched the query. Omitted when the catalog says none.
+type titleItem struct {
+	store.Item
+	Match *store.TitleMatch `json:"match,omitempty"`
+}
+
 // Get returns a single item by id, optionally expanded via `?include=`
 // (genres, people, subtitles, trailers, extras, segments, collections). 404
 // when the id doesn't exist in the items table.
@@ -59,7 +67,7 @@ func (h *ItemsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if writeStoreErr(w, r, "get item", err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, it)
+	writeJSON(w, http.StatusOK, titleItem{it, it.TitleMatch})
 }
 
 // Asset returns the primary playback asset for an item — the row chino-stream,
@@ -110,9 +118,13 @@ func (h *ItemsHandler) SeriesEpisodes(w http.ResponseWriter, r *http.Request) {
 	if writeStoreErr(w, r, "series episodes", err) {
 		return
 	}
+	items := make([]titleItem, len(eps))
+	for i, it := range eps {
+		items[i] = titleItem{it, it.TitleMatch}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"items": eps,
-		"total": len(eps),
+		"items": items,
+		"total": len(items),
 	})
 }
 

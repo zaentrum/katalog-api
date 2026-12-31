@@ -561,6 +561,9 @@ func (s *Store) GetItem(ctx context.Context, id string) (Item, error) {
 	if one[0].OriginalLanguage, err = s.originalLanguageOf(ctx, id); err != nil {
 		return Item{}, err
 	}
+	if err := s.withMatch(ctx, one); err != nil {
+		return Item{}, err
+	}
 	return one[0], nil
 }
 
@@ -743,6 +746,9 @@ func (s *Store) ListEpisodesBySeries(ctx context.Context, seriesID string) ([]It
 		return nil, err
 	}
 	if err := s.withExternalIDs(ctx, out); err != nil {
+		return nil, err
+	}
+	if err := s.withMatch(ctx, out); err != nil {
 		return nil, err
 	}
 	return out, nil

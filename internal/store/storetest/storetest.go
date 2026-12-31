@@ -240,6 +240,38 @@ func (db *DB) Migrate083(t testing.TB) {
   since TIMESTAMPTZ   NOT NULL DEFAULT now())`)
 }
 
+// Migrate094 adds what the migrations 090, 093 and 094 add: which match each title
+// has, whether it is described by hand, and an admin's last answer. What gives the
+// items' readers the tables is left out, as Role's roles are granted by the test.
+func (db *DB) Migrate094(t testing.TB) {
+	t.Helper()
+	db.Exec(t, `CREATE TABLE IF NOT EXISTS com_nalet_katalog_matches (
+  item_id VARCHAR(36) NOT NULL PRIMARY KEY
+    CONSTRAINT fk_matches_item REFERENCES com_nalet_katalog_items (id) ON DELETE CASCADE,
+  tmdbid VARCHAR(120),
+  revision INTEGER NOT NULL DEFAULT 0,
+  matchedby VARCHAR(12),
+  matchedat TIMESTAMPTZ,
+  matchminutes INTEGER,
+  matchyear INTEGER,
+  searchname TEXT,
+  searchyear INTEGER,
+  searched BOOLEAN NOT NULL DEFAULT false,
+  namediffers BOOLEAN NOT NULL DEFAULT false,
+  countedin BIGINT,
+  described TIMESTAMPTZ)`)
+	db.Exec(t, `CREATE TABLE IF NOT EXISTS com_nalet_katalog_matchanswers (
+  item_id    VARCHAR(36) NOT NULL PRIMARY KEY
+    CONSTRAINT fk_matchanswers_item REFERENCES com_nalet_katalog_items (id) ON DELETE CASCADE,
+  answer     VARCHAR(8) NOT NULL CHECK (answer IN ('RIGHT', 'PART')),
+  answeredat TIMESTAMPTZ NOT NULL DEFAULT now(),
+  owner      VARCHAR(36) NOT NULL,
+  season     INTEGER,
+  episode    INTEGER,
+  revision   INTEGER NOT NULL,
+  files      JSONB NOT NULL)`)
+}
+
 func (db *DB) hasColumn(t testing.TB, table, column string) bool {
 	t.Helper()
 	var ok bool

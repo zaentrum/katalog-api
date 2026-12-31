@@ -58,6 +58,11 @@ paths:
                         description: >
                           /api/v1/movies and /api/v1/series take a POST that
                           orders them by the viewings it sends.
+                      match:
+                        type: boolean
+                        description: >
+                          A title asked for by id, and a series' episodes, say
+                          which match they have (match, TitleMatch).
   /api/v1/search:
     get:
       summary: Search the catalog
@@ -941,11 +946,15 @@ components:
             type: string
         match:
           description: >
-            On a search's titles only (and a type's list ranked as one): how
+            On a search's titles (and a type's list ranked as one): how
             the title matched the query, its tier. An episode ranks after
-            every film and series its match would put it beside.
-          type: string
-          enum: [exact, prefix, words, alternative, similar, plot]
+            every film and series its match would put it beside. On a title
+            asked for by id and on a series' episodes: which match in the
+            reference database it has. Omitted on every other item.
+          oneOf:
+            - type: string
+              enum: [exact, prefix, words, alternative, similar, plot]
+            - $ref: "#/components/schemas/TitleMatch"
         series:
           description: >
             On an episode a search found: its series (its parent, or its
@@ -961,6 +970,31 @@ components:
               type: string
             matched:
               type: boolean
+    TitleMatch:
+      type: object
+      required: [revision, answered, at]
+      description: >
+        Which match a movie, a series or an episode has, an episode's its
+        series', and what an admin last answered to it. Omitted for any other
+        item, by a catalog without katalog-manager's migrations 090, 093 and
+        094, and while the role may not read them.
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+          description: Rises with each new match; 0 for a title that never had one.
+        answered:
+          type: [string, "null"]
+          enum: [checked, corrected, null]
+          description: >
+            checked: the match is right, or the file is a part of it.
+            corrected: the title is described by hand. null: nobody answered.
+        at:
+          type: [string, "null"]
+          format: date-time
+          description: >
+            When, to the microsecond; it stays where the title gets another
+            file. null with answered.
     Collection:
       type: object
       required: [id, name, count, has_poster, has_backdrop]
